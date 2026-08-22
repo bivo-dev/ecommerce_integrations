@@ -14,6 +14,7 @@ class ShopwareStorefront(Document):
 		self._validate_unique_country_per_account()
 		self._validate_unique_domain_languages()
 		self._validate_price_list_currency()
+		self._validate_warehouse_company()
 
 	@frappe.whitelist()
 	def fetch_sales_channel_id(self) -> None:
@@ -83,6 +84,17 @@ class ShopwareStorefront(Document):
 			frappe.throw(
 				_("Price List {0} uses currency {1}, which does not match this storefront's currency {2}.").format(
 					self.price_list, price_list_currency, self.currency
+				)
+			)
+
+	def _validate_warehouse_company(self) -> None:
+		if not self.warehouse:
+			return
+		warehouse_company = frappe.db.get_value("Warehouse", self.warehouse, "company")
+		if warehouse_company and warehouse_company != self.company:
+			frappe.throw(
+				_("Warehouse {0} belongs to company {1}, which does not match this storefront's company {2}.").format(
+					self.warehouse, warehouse_company, self.company
 				)
 			)
 

@@ -14,6 +14,7 @@
   "country",
   "currency",
   "company",
+  "warehouse",
   "price_list",
   "domains",
   "is_active"
@@ -85,12 +86,19 @@
    "label": "Price List",
    "options": "Price List",
    "reqd": 1
+  },
+  {
+   "fieldname": "warehouse",
+   "fieldtype": "Link",
+   "label": "Warehouse",
+   "options": "Warehouse",
+   "reqd": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-22 10:55:24.276974",
+ "modified": "2026-08-22 11:35:47.417515",
  "modified_by": "Administrator",
  "module": "shopware6",
  "name": "Shopware Storefront",
