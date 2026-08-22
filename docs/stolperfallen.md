@@ -85,3 +85,19 @@ Decisions für den fachlichen Kontext, in dem ein Punkt jeweils gefunden wurde.
   an already-linked option without clearing first) was live-tested separately and
   succeeds without error — so the delete-first step is only needed in
   `_push_template()`, not `_push_variant()`.
+
+- **A Frappe `Int`/`Float` Custom Field defaults to `0` in the database, not
+  `NULL`, for records that predate the field** — `frappe.get_all()`/`get_value()`
+  return `0`, never `None`, making the field useless as a "has this ever been
+  set" sentinel: an item whose real value genuinely is `0` becomes
+  indistinguishable from one that was never touched. Discovered live while
+  building #22's delta stock sync (`shopware6/api/stock.py`): the first-ever
+  run after adding `shopware_stock_synced_qty` (Int) incorrectly treated 10 of
+  11 test items as "already synced, unchanged" purely because their real stock
+  happened to also be `0`. A `Datetime`/`Data` Custom Field does **not** have
+  this problem — Frappe correctly leaves it unset/`None` rather than backfilling
+  a default — so `shopware_stock_synced_on` (Datetime) is used as the actual
+  "never synced" gate instead of the Int field. **When a Custom Field needs to
+  distinguish "never set" from "set to the zero value", don't use an Int/Float
+  field's `None`-ness for that — pair it with a Datetime/Data field instead, or
+  check both together.**

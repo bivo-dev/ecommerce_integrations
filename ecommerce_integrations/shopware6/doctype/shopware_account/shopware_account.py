@@ -20,6 +20,8 @@ from ecommerce_integrations.shopware6.constants import (
 	META_TITLE_FIELD,
 	SHOPWARE_CATEGORY_ID_FIELD,
 	SHOPWARE_PRODUCT_ID_FIELD,
+	SHOPWARE_STOCK_SYNCED_AT_FIELD,
+	SHOPWARE_STOCK_SYNCED_QTY_FIELD,
 	SHOPWARE_VARIANT_ID_FIELD,
 )
 
@@ -194,9 +196,9 @@ class ShopwareAccount(Document):
 
 	@frappe.whitelist()
 	def push_stock(self) -> None:
-		"""Push real stock levels for Items already pushed to Shopware, reading from each active Storefront's configured warehouse."""
+		"""Push real stock levels for Items already pushed to Shopware, reading from each active Storefront's configured warehouse. Always a full sync (#22) - the hourly scheduled job (#21) is the delta-only path."""
 		try:
-			result = _push_stock(self.name)
+			result = _push_stock(self.name, full_sync=True)
 		except ShopwareAuthError as e:
 			frappe.msgprint(str(e), title=_("Push Failed"), indicator="red")
 			return
@@ -257,6 +259,22 @@ def setup_custom_fields() -> None:
 					label="Meta Description",
 					fieldtype="Small Text",
 					insert_after=META_TITLE_FIELD,
+				),
+				dict(
+					fieldname=SHOPWARE_STOCK_SYNCED_QTY_FIELD,
+					label="Shopware Stock Synced Qty",
+					fieldtype="Int",
+					insert_after=META_DESCRIPTION_FIELD,
+					read_only=1,
+					print_hide=1,
+				),
+				dict(
+					fieldname=SHOPWARE_STOCK_SYNCED_AT_FIELD,
+					label="Shopware Stock Synced On",
+					fieldtype="Datetime",
+					insert_after=SHOPWARE_STOCK_SYNCED_QTY_FIELD,
+					read_only=1,
+					print_hide=1,
 				),
 			],
 		}
