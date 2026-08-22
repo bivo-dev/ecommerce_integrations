@@ -1,15 +1,17 @@
 <!-- Projekt.md | START -->
-# Project: ecommerce_integrations — DACH Fork
+# Project: ecommerce_integrations — DACH Fork (Shopware 6)
 
 ## Project Overview
 
-This is a fork of `frappe/ecommerce_integrations` focused on DACH (Germany, Austria, Switzerland) support for Shopware 6.7.
+This is a fork of `frappe/ecommerce_integrations` focused on DACH (Germany, Austria, Switzerland) support for Shopware 6.
 
-The goal is to build a robust ERPNext ↔ Shopware 6 integration that handles:
-- 4 Shopware 6.7 storefronts on a single instance: `.de` (EUR/19%), `.at` (EUR/20%), `.ch` (CHF/7.7%), `.international`
+The goal is to build a robust ERPNext ↔ Shopware 6 integration, ideally as a contribution back to `frappe/ecommerce_integrations` once it is stable. It handles:
+- 4 Shopware 6 storefronts on a single instance: `.de` (EUR/19%), `.at` (EUR/20%), `.ch` (CHF/7.7%), `.international`
 - ERPNext as the leading system (Single Source of Truth)
 - DACH-specific tax mapping, price lists, and currency handling
 - Multi-sales-channel support within a single ERPNext instance
+
+Origin story: https://discuss.frappe.io/t/shopware-6-api-erpnext-api/85123/28 — the forum thread where this whole effort started, and where TubaApollo (Julian) and Marcel1 also posted their work.
 
 ---
 
@@ -19,29 +21,37 @@ The goal is to build a robust ERPNext ↔ Shopware 6 integration that handles:
 frappe/ecommerce_integrations (upstream, official)
         ↓ fork
 csaeum/ecommerce_integrations (GitHub, public mirror)
-        ↑ mirror (automatic push from GitLab)
-GitLab: frappe-projekte/ecommerce_integrations (primary workspace)
-├── main              ← clean, always in sync with frappe upstream
-├── julian-upstream   ← TubaApollo/ecommerce_integrations reference code
-└── shopware6-dach    ← active development branch (work here only)
+        ↑ mirror (push manually/CI, never develop here)
+Forgejo: Frappe-Projekte/ecommerce_integrations (primary workspace — git.web-seo-consulting.eu)
+├── main                          ← clean, kept in sync with frappe upstream (main)
+├── develop                       ← kept in sync with frappe upstream (develop)
+├── shopware6-dach                ← active development branch (work here only)
+├── julian-upstream                ← old squashed snapshot of TubaApollo's work (superseded, see below)
+├── reference/julian/*             ← TubaApollo's full branch history, backed up 2026-08-21
+│                                     (his GitHub repo was deleted — this is now the only copy)
+└── reference/marcel/feat/multi-channel-integrations
+                                  ← Marcel1's (DrdotHouse2106) branch, backed up 2026-08-21
 ```
 
 **Rules:**
 - All development happens on `shopware6-dach`
-- Never commit directly to `main`
-- `julian-upstream` is read-only — use it for reference and cherry-picking only
-- GitHub is a mirror only — never push directly to GitHub
+- Never commit directly to `main` or `develop`
+- `reference/julian/*` and `reference/marcel/*` are read-only — cherry-pick only, never merge wholesale
+- GitHub (`github` remote) is a mirror only — never push directly to GitHub
 
 ---
 
-## Git Remotes
+## Git Remotes (local clone: `~/Entwicklungsumgebung/Forgejo/Frappe-Projekte/ecommerce_integrations`)
 
 | Name | URL | Purpose |
 |---|---|---|
-| `origin` | `git@gitlab.localdomain:frappe-projekte/ecommerce_integrations.git` | Primary — push here daily |
-| `github` | `https://github.com/csaeum/ecommerce_integrations.git` | Public mirror (auto-synced) |
+| `origin` | `ssh://git@forgejo.localdomain:2222/frappe-projekte/ecommerce_integrations.git` | Primary — push here daily. Web UI: https://git.web-seo-consulting.eu/Frappe-Projekte/ecommerce_integrations |
+| `github` | `https://github.com/csaeum/ecommerce_integrations.git` | Public mirror |
 | `upstream` | `https://github.com/frappe/ecommerce_integrations.git` | Fetch Frappe updates |
-| `julian` | `https://github.com/TubaApollo/ecommerce_integrations.git` | Reference code from TubaApollo |
+| `julian` | `https://github.com/TubaApollo/ecommerce_integrations.git` | **Dead — repo deleted by TubaApollo (verified 2026-08-21, HTTP 404).** Full history preserved as `reference/julian/*` on origin. Remove this remote from fresh clones. |
+| `marcel` | `https://github.com/DrdotHouse2106/ecommerce_integrations.git` | Marcel1's fork, single branch `feat/multi-channel-integrations`. Backed up as `reference/marcel/feat/multi-channel-integrations` on origin. |
+
+**Note on SSH:** the Forgejo git/SSH endpoint runs on `forgejo.localdomain:2222` (internal hostname, non-standard port — must be specified explicitly, e.g. `ssh://git@forgejo.localdomain:2222/...`, default port 22 hits a different service). The web/API endpoint is the public `git.web-seo-consulting.eu`.
 
 ---
 
@@ -54,7 +64,7 @@ GitLab: frappe-projekte/ecommerce_integrations (primary workspace)
 | CH | projektleder.ch | CHF | 7.7% |
 | International | projektleder.com | EUR | varies |
 
-All storefronts run on a **single Shopware 6.7 instance** with separate Sales Channels per country. ERPNext connects to this one instance and handles each Sales Channel independently.
+All storefronts run on a **single Shopware 6 instance** (always latest version, see Local Environments) with separate Sales Channels per country. ERPNext connects to this one instance and handles each Sales Channel independently.
 
 ---
 
@@ -64,6 +74,26 @@ All storefronts run on a **single Shopware 6.7 instance** with separate Sales Ch
 - **One-directional sync (for now)** — orders flow from Shopware into ERPNext as Sales Orders. Everything else is one-directional (ERPNext → Shopware). Two-way sync is a future goal once the core integration is stable.
 - **ZUGFeRD/XRechnung** — handled by `alyf-de/eu_einvoice`. Do not build this yourself.
 - **Multi-currency** — CHF price lists are managed separately in ERPNext. Do not mix EUR and CHF logic.
+- **Build the basis first** — the 30 tracked issues are ordered bottom-up (directory structure → DocTypes → auth → basic sync → tax/pricing/shipping). Do not skip ahead to tax mapping, shipping, or pricing before the foundational DocTypes and sync mechanics work end-to-end. See repo issues.
+- **Target platform: Frappe / ERPNext v16.** `shopware6-dach`'s `pyproject.toml` is currently still pinned to `>=15.0.0,<16.0.0` (inherited from upstream) — bumping this to `>=16.0.0,<17.0.0` is an open to-do, to be done as one of the first commits on `shopware6-dach`, not silently as part of unrelated work.
+
+---
+
+## Code Attribution
+
+When code is ported from `reference/julian/*` or `reference/marcel/*` into `shopware6-dach`, **always add a comment stating the origin** — this is not about claiming their work, credit stays with them:
+
+```python
+# Adapted from TubaApollo/ecommerce_integrations @ <commit-sha>
+# https://github.com/TubaApollo/ecommerce_integrations (repo deleted, see reference/julian/* on this fork)
+```
+
+```python
+# Adapted from DrdotHouse2106/ecommerce_integrations @ <commit-sha>
+# https://github.com/DrdotHouse2106/ecommerce_integrations/tree/feat/multi-channel-integrations
+```
+
+Prefer `git cherry-pick -x` (keeps the origin commit hash in the message automatically) over manual copy-paste where possible.
 
 ---
 
@@ -88,33 +118,67 @@ test(shopware): add unit tests for tax mapping
 
 ## Reference Code
 
-### Julian's Fork (TubaApollo)
+### Marcel1's Fork (DrdotHouse2106) — check this first for Shopware6 work
 
-Branch: `julian/feat/multi-channel-integrations`
+Branch: `reference/marcel/feat/multi-channel-integrations`
 
-Julian has implemented multi-channel support for Shopware. Before building anything new, always check if Julian has already solved it:
+Marcel and Julian's branches share a common ancestor but then diverged independently — Marcel did **not** build on Julian's later work. For Shopware6-specific functionality, Marcel's branch is currently the more extensive reference: full product catalogue import, variant import, delta stock sync, custom-field mapping, category/SEO import, unified customer numbers, Grundpreis (unit price) handling.
 
 ```bash
-git log julian/feat/multi-channel-integrations --oneline
+git log reference/marcel/feat/multi-channel-integrations --oneline
 ```
 
-Cherry-pick approach — do not merge wholesale, only take what is relevant and clean:
+### Julian's Fork (TubaApollo)
+
+Branch: `reference/julian/feat/multi-channel-integrations` (also: `reference/julian/develop`, `reference/julian/main`, and several `reference/julian/feat/*` topic branches — see Repository Structure above)
+
+Julian's work covers multi-channel branding/checkout fields and a separate Medusa v2 integration — less Shopware6-specific depth than Marcel's branch, but check before building anything new.
+
+```bash
+git log reference/julian/feat/multi-channel-integrations --oneline
+```
+
+### Cherry-pick approach
+
+Do not merge either reference branch wholesale — only take what is relevant and clean, and always add an attribution comment (see above):
 
 ```bash
 git checkout shopware6-dach
-git cherry-pick <commit-hash>
+git cherry-pick -x <commit-hash>
 ```
+
+### Review Process for Reference Code (Marcel1 & Julian)
+
+Before writing any code that overlaps with what Marcel1 or Julian already built, review their implementation **together** (Christian + Claude) and decide together whether:
+- their approach is still the best available option, or
+- Frappe's current framework/docs call for a different approach — Frappe keeps evolving, so a pattern that was correct when Marcel/Julian wrote it may no longer be idiomatic.
+
+Not a one-time check — repeat it after every sync from `upstream` (see Daily Sync Policy below), since a Frappe update can make an older reference pattern outdated even if it still technically works.
+
+**Security:** code adapted from `reference/marcel/*` or `reference/julian/*` must pass the same security bar as Frappe's own CI/CD for `ecommerce_integrations` — specifically the **Semgrep scan** in `.github/workflows/linters.yml` against [`frappe/semgrep-rules`](https://github.com/frappe/semgrep-rules) (ruleset `r/python.lang.correctness` + Frappe's custom rules), plus the pre-commit hooks in `.pre-commit-config.yaml` (`check-ast`, `debug-statements`, `ruff`). Applies equally to both forks — do not cherry-pick anything that would fail these checks, regardless of whether it worked in the original fork. In doubt, run `pre-commit run --all-files` and the Semgrep scan locally against the cherry-picked commit before merging it into `shopware6-dach`.
 
 ### Frappe Upstream
 
-Pull updates regularly to keep `main` in sync:
+Pull updates regularly to keep `main`/`develop` in sync:
 
 ```bash
+git checkout develop
+git pull upstream develop
 git checkout main
 git pull upstream main
-git checkout shopware6-dach
-git rebase main
 ```
+Rebasing `shopware6-dach` onto an updated `main`/`develop` is a deliberate, separate step — not done automatically, since it can conflict with in-progress work.
+
+---
+
+## Daily Sync Policy
+
+On every day this project is actively worked on:
+- **Sync all repos where it makes sense** before starting work — `git fetch` on `origin`, `upstream`, and (while still relevant) `marcel`, so we're never building on stale code. This does not mean auto-merging/rebasing `shopware6-dach` every time — just make sure the latest state is known and reviewed before deciding whether to pull it in.
+- **After every `upstream` sync:** re-run the reference-code review (see "Review Process for Reference Code" above) for any area of `shopware6-dach` that overlaps with Marcel1's or Julian's work — a Frappe update can make an older reference pattern outdated even if it still passes.
+- **Update the test environments to their latest version** before relying on them:
+  - `ErpNext-Sync` (`~/Entwicklungsumgebung/docker/ERPNext/erpnext-sync/`) — pull the latest `frappe_docker` and re-pull the ERPNext image.
+  - DDEV Shopware (`~/Entwicklungsumgebung/ddev/sw6-erpnext/`) — always run the latest available Shopware 6 version, no fixed pin.
 
 ---
 
@@ -124,7 +188,60 @@ git rebase main
 |---|---|
 | ZUGFeRD / XRechnung | Install `alyf-de/eu_einvoice` — do not build |
 | DATEV export | ERPNext Community Apps or a simple Server Script |
-| Shopware webhook receiver | TubaApollo webhook plugin |
+| Shopware webhook receiver | TubaApollo's plugin: https://github.com/TubaApollo/shopware6-erpnext-webhook (still online, unlike his ecommerce_integrations fork) |
+
+---
+
+## Local Environments
+
+### Git repo (this repo)
+`~/Entwicklungsumgebung/Forgejo/Frappe-Projekte/ecommerce_integrations` — see Git Remotes above.
+
+### ErpNext-Sync (ERPNext development instance)
+`~/Entwicklungsumgebung/docker/ERPNext/erpnext-sync/` — separate from the pre-existing `erpnext-dev1` (which stays untouched for other purposes).
+
+- Based on `frappe/frappe_docker` (main branch), `pwd.yml` quick-start compose file, currently pinned to image `frappe/erpnext:v16.32.3`
+- `docker compose up -d` / `docker compose down` from that directory
+- Published port: **8081** (not 8080, to avoid clashing with `erpnext-dev1` if both run at once — note: `pwd.yml`'s frontend service hardcodes `8080:8080`; `compose.override.yaml` uses the `!override` YAML tag to replace rather than add to that, otherwise both ports end up published)
+- Site name: `frontend`, default login `Administrator` / `admin`
+- The `ecommerce_integrations` app is **not installed yet** — per "build the basis first", it gets installed once the app itself is bench-installable (tracked in issue #2/#3)
+
+### Shopware 6 (DDEV)
+`~/Entwicklungsumgebung/ddev/sw6-erpnext/` — **built 2026-08-21.** Shopware 6.7 via `composer create-project shopware/production .`, DDEV config: PHP 8.4, MariaDB 11.8, nginx-fpm (same conventions as `sw6-blanko`). Not a git repo — pure DDEV test instance, matches the rule that DDEV projects are for testing only, never edited/versioned directly.
+
+- Always use the latest available Shopware 6 version (no fixed pin) — re-check on each fresh setup/update
+- **Seed data: DB dump from Christian's own live Shopware shop** (already runs the same 4 DE/AT/CH/International storefront setup), imported as-is with real customer data — a decision he made explicitly, not to be revisited without asking again.
+  - **Dump file location:** `~/Entwicklungsumgebung/ddev/sw6-erpnext/180500.tar.zst` (a `.tar` containing `SWDB.sql`, zstd-compressed). This is the canonical location for future re-imports.
+  - **Import policy: one-time seed, refresh only on request.** Do not re-import automatically as part of the daily sync — local test progress (test orders, sync state, manual changes) must not be silently wiped. Re-import only when Christian explicitly asks for a fresh dump.
+  - **Re-import procedure** (DDEV's `import-db` doesn't accept `.tar.zst` directly, must decompress first):
+    ```bash
+    cd ~/Entwicklungsumgebung/ddev/sw6-erpnext
+    mkdir -p .ddev/.import-tmp && cd .ddev/.import-tmp
+    zstd -d -c ../../180500.tar.zst | tar -x   # produces SWDB.sql
+    cd ../..
+    ddev import-db --file=.ddev/.import-tmp/SWDB.sql
+    rm -rf .ddev/.import-tmp                    # don't leave decompressed personal data lying around
+    ```
+  - The dump file itself never goes into git — this DDEV project isn't version-controlled at all (see above).
+  - Because the seed data is a real, non-anonymized dump: treat this DDEV instance as containing real personal data. Don't push it anywhere, don't expose it beyond localhost, don't use it as a source for demo/screenshot data outside this machine.
+- **Storefront domains:** the dump's `sales_channel_domain` table originally pointed to the real live domains (`projektleder.de/.at/.ch`, `projectleather.international`). Rewritten to local DDEV subdomains so the storefronts are browsable locally without touching real production domains or /etc/hosts:
+
+  | Storefront | Local URL |
+  |---|---|
+  | DE | https://de.sw6-erpnext.ddev.site |
+  | AT | https://at.sw6-erpnext.ddev.site |
+  | CH | https://ch.sw6-erpnext.ddev.site |
+  | International | https://international.sw6-erpnext.ddev.site |
+  | Admin | https://sw6-erpnext.ddev.site/admin |
+
+  This rewrite is codified as a `post-import-db` hook in `.ddev/config.yaml` (`hooks.post-import-db`), so it re-applies automatically on every future re-import — no manual SQL needed after a refresh.
+
+- **Post-import steps required** (DB dump predates this fresh `composer create-project` install):
+  1. `touch install.lock` — dump already contains an installed shop, skip the installer redirect.
+  2. `ddev exec bin/console database:migrate --all` — imported schema is older than the freshly installed core, migrations must be replayed (25 migrations needed on the 2026-08-21 import).
+  3. `ddev exec bin/console cache:clear`
+  - These three are one-time-per-fresh-DDEV-project steps, not needed again on a plain re-import into an already-migrated project.
+- **Known limitation:** the shop's real custom theme plugins (`WSC_SWTheme_Main`, `WSC_ThemeSWProjektleder` — Christian's own plugins, source in `SW-Themes/` on Forgejo) are not installed here, only bare `shopware/production`. AT/CH/International storefronts 500 on their theme runtime config as a result; DE currently renders (200) because a theme cache happened to be warm — not reliable long-term. **This does not block sync work** — the ERPNext integration talks to the Shopware **Admin API**, not storefront rendering, and the Admin API / `/admin` panel work fine against the imported data (verified via `bin/console user:list`, real accounts incl. `wsc-csaeum` / Christian.Saeum@Web-SEO-Consulting.eu present). Only revisit installing the theme plugins if we actually need to browse/test the visual storefront.
 
 ---
 
@@ -132,12 +249,16 @@ git rebase main
 
 | Description | URL |
 |---|---|
-| GitLab (primary) | http://gitlab.localdomain/frappe-projekte/ecommerce_integrations |
+| Origin forum thread | https://discuss.frappe.io/t/shopware-6-api-erpnext-api/85123/28 |
+| Forgejo (primary, web UI) | https://git.web-seo-consulting.eu/Frappe-Projekte/ecommerce_integrations |
 | GitHub (mirror) | https://github.com/csaeum/ecommerce_integrations |
 | Frappe upstream | https://github.com/frappe/ecommerce_integrations |
-| Julian's fork | https://github.com/TubaApollo/ecommerce_integrations |
-| Julian's branch | https://github.com/TubaApollo/ecommerce_integrations/tree/feat/multi-channel-integrations |
+| Frappe e-commerce integration docs | https://docs.frappe.io/erpnext/erpnext_integration#e-commerce-integration |
+| Julian's fork (deleted, reference only via `reference/julian/*`) | https://github.com/TubaApollo/ecommerce_integrations |
+| Julian's webhook plugin | https://github.com/TubaApollo/shopware6-erpnext-webhook |
+| Marcel1's fork | https://github.com/DrdotHouse2106/ecommerce_integrations/tree/feat/multi-channel-integrations |
 | Shopware Webhook Docs | https://developer.shopware.com/docs/guides/plugins/apps/webhook.html |
 | ERPNext Multi-Currency | https://docs.frappe.io/erpnext/multi-currency-accounting |
 | ERPNext Price Lists | https://docs.frappe.io/erpnext/price-lists |
+| Frappe Semgrep Rules (security lint) | https://github.com/frappe/semgrep-rules |
 <!-- Projekt.md | ENDE -->
