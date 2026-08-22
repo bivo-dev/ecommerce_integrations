@@ -101,3 +101,24 @@ Decisions für den fachlichen Kontext, in dem ein Punkt jeweils gefunden wurde.
   distinguish "never set" from "set to the zero value", don't use an Int/Float
   field's `None`-ness for that — pair it with a Datetime/Data field instead, or
   check both together.**
+
+- **A DocType's `DocField` DB rows can silently drift from the `.json` file committed
+  to git, even with `developer_mode` correctly toggled off between sessions** —
+  discovered while adding a field to `Shopware Storefront` for #25: loading the live
+  DocType (`frappe.get_doc("DocType", "Shopware Storefront")`) showed the `warehouse`
+  field (added in #10) was already missing from both the live meta *and* the DB's own
+  `tabDocField` rows for that DocType, despite the git-committed JSON still listing it
+  correctly and the underlying `warehouse` DB *column* on `tabShopware Storefront`
+  still physically existing (`frappe.db.has_column()` returned `True` - only the field
+  *metadata* was gone, not the data/column itself). Root cause not fully traced (most
+  likely an earlier `bench migrate` run reconciling schema against a container whose
+  on-disk JSON had drifted from git at that moment), but the fix was safe since the
+  table had zero live rows at the time (test data is always cleaned up after each
+  issue's verification) - no data was actually lost, just the field definition.
+  **Fixed** by re-appending the field via the same `developer_mode`-toggle mechanism,
+  manually reordering `doc.fields`/`idx` to restore its original position, saving, and
+  redeploying the freshly-exported JSON to all 4 containers plus `bench migrate`.
+  **Lesson**: after any `frappe.get_doc("DocType", ...).save()` field addition, diff
+  the *entire* resulting field list against the previous git-committed JSON (not just
+  confirm the new field exists) - a targeted check can miss an unrelated field having
+  silently disappeared in the same save.

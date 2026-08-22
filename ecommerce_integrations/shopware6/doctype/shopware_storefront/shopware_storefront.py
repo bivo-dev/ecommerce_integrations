@@ -15,6 +15,7 @@ class ShopwareStorefront(Document):
 		self._validate_unique_domain_languages()
 		self._validate_price_list_currency()
 		self._validate_warehouse_company()
+		self._validate_eu_b2b_tax_template_company()
 
 	@frappe.whitelist()
 	def fetch_shopware_mapping(self) -> None:
@@ -100,6 +101,17 @@ class ShopwareStorefront(Document):
 			frappe.throw(
 				_("Warehouse {0} belongs to company {1}, which does not match this storefront's company {2}.").format(
 					self.warehouse, warehouse_company, self.company
+				)
+			)
+
+	def _validate_eu_b2b_tax_template_company(self) -> None:
+		if not self.eu_b2b_tax_template:
+			return
+		template_company = frappe.db.get_value("Sales Taxes and Charges Template", self.eu_b2b_tax_template, "company")
+		if template_company and template_company != self.company:
+			frappe.throw(
+				_("EU B2B Tax Template {0} belongs to company {1}, which does not match this storefront's company {2}.").format(
+					self.eu_b2b_tax_template, template_company, self.company
 				)
 			)
 

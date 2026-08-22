@@ -17,7 +17,8 @@
   "warehouse",
   "price_list",
   "domains",
-  "is_active"
+  "is_active",
+  "eu_b2b_tax_template"
  ],
  "fields": [
   {
@@ -88,6 +89,13 @@
    "reqd": 1
   },
   {
+   "description": "Used for cross-border EU B2B orders (reverse charge). Leave empty if not applicable.",
+   "fieldname": "eu_b2b_tax_template",
+   "fieldtype": "Link",
+   "label": "EU B2B Tax Template (Reverse Charge)",
+   "options": "Sales Taxes and Charges Template"
+  },
+  {
    "fieldname": "warehouse",
    "fieldtype": "Link",
    "label": "Warehouse",
@@ -98,7 +106,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-22 11:35:47.417515",
+ "modified": "2026-08-22 20:57:59.123510",
  "modified_by": "Administrator",
  "module": "shopware6",
  "name": "Shopware Storefront",
