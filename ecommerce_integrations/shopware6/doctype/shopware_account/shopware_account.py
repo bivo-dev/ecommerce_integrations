@@ -9,6 +9,7 @@ from frappe.model.document import Document
 from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError, get_version
 from ecommerce_integrations.shopware6.api.category import import_categories as _import_categories
 from ecommerce_integrations.shopware6.api.product import import_products as _import_products
+from ecommerce_integrations.shopware6.api.price import push_prices as _push_prices
 from ecommerce_integrations.shopware6.api.product import push_items as _push_items
 from ecommerce_integrations.shopware6.api.reconcile import reconcile_items as _reconcile_items
 from ecommerce_integrations.shopware6.api.translation import push_translations as _push_translations
@@ -127,6 +128,33 @@ class ShopwareAccount(Document):
 		)
 		if result["failed"]:
 			message += " " + _("{0} translation(s) failed - see Error Log for details.").format(result["failed"])
+
+		frappe.msgprint(
+			message,
+			title=_("Push Complete"),
+			indicator="orange" if result["failed"] else "green",
+		)
+
+	@frappe.whitelist()
+	def push_prices(self) -> None:
+		"""Push real prices and tax id per storefront currency for Items already pushed to Shopware."""
+		try:
+			result = _push_prices(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Push Failed"), indicator="red")
+			return
+
+		message = _(
+			"Pushed {0} price(s). {1} item(s) not yet pushed to Shopware, {2} without a price in any"
+			" storefront's price list, {3} without an Item Tax Template - all skipped."
+		).format(
+			result["pushed"],
+			result["skipped_not_pushed"],
+			result["skipped_no_price"],
+			result["skipped_no_tax_rate"],
+		)
+		if result["failed"]:
+			message += " " + _("{0} price(s) failed - see Error Log for details.").format(result["failed"])
 
 		frappe.msgprint(
 			message,
