@@ -15,6 +15,7 @@ from ecommerce_integrations.shopware6.constants import (
 	SHOPWARE_VARIANT_ID_FIELD,
 )
 from ecommerce_integrations.shopware6.customer import get_or_create_customer
+from ecommerce_integrations.shopware6.utils.tax import determine_customer_tax_treatment
 
 ORDER_SEARCH_ENDPOINT = "/api/search/order"
 PAGE_SIZE = 100
@@ -59,20 +60,26 @@ def import_orders(shopware_account: str) -> dict:
 	   `shopware_product_id` (#16/#19). Any unresolved item skips the whole order
 	   (no partial orders) -> skipped_item_not_found. A line item with more than one
 	   simultaneous tax rate is a conflict, not a guess -> failed.
+	6. `Sales Taxes and Charges` rows (#30): EU cross-border B2B reverse charge
+	   (`shopware6.utils.tax.determine_customer_tax_treatment()`, #25/#26) applies
+	   the storefront's configured `eu_b2b_tax_template` as-is; every other case
+	   (domestic B2B/B2C, third-country export incl. Switzerland - #26 already
+	   guarantees `reverse_charge=False` there) looks up `Shopware Tax Mapping`
+	   (#23) per tax rate actually present on the order. Any present rate with no
+	   matching mapping skips the whole order -> skipped_no_tax_mapping.
 
-	No `Sales Taxes and Charges` rows are added - resolving the correct ERPNext tax
-	template/account is #30's explicit scope. Item rates are net-of-tax regardless
-	(matching ERPNext's own Sales Order convention): taken as-is when Shopware's
-	`taxStatus` is already `"net"`, otherwise converted from the delivered gross
-	price using the same unrounded `gross / (1 + tax_rate/100)` formula #18 already
-	uses in the opposite direction when pushing prices to Shopware.
+	Item rates are net-of-tax regardless (matching ERPNext's own Sales Order
+	convention): taken as-is when Shopware's `taxStatus` is already `"net"`,
+	otherwise converted from the delivered gross price using the same unrounded
+	`gross / (1 + tax_rate/100)` formula #18 already uses in the opposite direction
+	when pushing prices to Shopware.
 
 	The created Sales Order is only submitted (`docstatus=1`) if the account's
 	`auto_submit_orders` is set - otherwise it stays a draft for manual review
 	(user decision, default off).
 
 	Returns {"created", "skipped_existing", "skipped_cancelled", "skipped_no_storefront",
-	"skipped_no_customer", "skipped_item_not_found", "failed"}.
+	"skipped_no_customer", "skipped_item_not_found", "skipped_no_tax_mapping", "failed"}.
 	"""
 	access_token = get_access_token(shopware_account)
 	account = frappe.get_doc("Shopware Account", shopware_account)
@@ -85,6 +92,7 @@ def import_orders(shopware_account: str) -> dict:
 		"skipped_no_storefront": 0,
 		"skipped_no_customer": 0,
 		"skipped_item_not_found": 0,
+		"skipped_no_tax_mapping": 0,
 		"failed": 0,
 	}
 
@@ -206,6 +214,8 @@ def _create_sales_order(order_data: dict, shopware_account: str, account) -> str
 	if not so.items:
 		raise _OrderSkip("skipped_item_not_found", "Order has no resolvable product line items.")
 
+	_apply_taxes(so, order_data, storefront)
+
 	shipping_costs = order_data.get("shippingCosts") or {}
 	shipping_total = flt(shipping_costs.get("totalPrice"))
 	if shipping_total:
@@ -224,6 +234,73 @@ def _create_sales_order(order_data: dict, shopware_account: str, account) -> str
 		so.submit()
 
 	return so.name
+
+
+def _apply_taxes(so, order_data: dict, storefront) -> None:
+	"""Build the Sales Order's `Sales Taxes and Charges` rows from Shopware's own,
+	already-computed order-level tax breakdown (#30).
+
+	EU cross-border B2B reverse charge (`determine_customer_tax_treatment()`, #25/#26)
+	applies the storefront's configured `eu_b2b_tax_template` as-is - its rows (if any)
+	are copied onto the Sales Order and `taxes_and_charges` is set to the template name,
+	so `erpnext_germany`'s automatic legal-notice text (#25) picks it up transparently
+	once that app is installed, with no code change here.
+
+	Every other case (domestic B2B/B2C, or a third-country export such as Switzerland -
+	#26 already guarantees `reverse_charge=False` there, so no special-casing needed)
+	looks up `Shopware Tax Mapping` (#23) per tax rate actually present on the order,
+	taken from `order_data["price"]["calculatedTaxes"]` - already aggregated by Shopware
+	across every line item and shipping, not re-derived here. `charge_type="Actual"`
+	with Shopware's own delivered `tax` amount is used deliberately instead of a
+	percentage-based row: ERPNext's own bundled tax templates rely on per-Item Tax
+	Templates for correctly splitting a mixed-rate order (not built here, not
+	requested), and a flat rate would misapply itself across the whole net total.
+	A present tax rate with no matching `Shopware Tax Mapping` entry skips the whole
+	order (`_OrderSkip("skipped_no_tax_mapping", ...)`) rather than guessing an
+	account or silently dropping the tax."""
+	treatment = determine_customer_tax_treatment(order_data, storefront.name)
+
+	if treatment["reverse_charge"]:
+		so.taxes_and_charges = treatment["tax_template"]
+		template = frappe.get_doc("Sales Taxes and Charges Template", treatment["tax_template"])
+		for row in template.taxes:
+			so.append(
+				"taxes",
+				{
+					"charge_type": row.charge_type,
+					"account_head": row.account_head,
+					"rate": row.rate,
+					"description": row.description,
+					"cost_center": row.cost_center,
+				},
+			)
+		return
+
+	calculated_taxes = ((order_data.get("price") or {}).get("calculatedTaxes")) or []
+	for entry in calculated_taxes:
+		if not flt(entry.get("price")):
+			continue
+
+		tax_rate = flt(entry.get("taxRate"))
+		account_head = frappe.db.get_value(
+			"Shopware Tax Mapping", {"shopware_storefront": storefront.name, "tax_rate": tax_rate}, "tax_account"
+		)
+		if not account_head:
+			raise _OrderSkip(
+				"skipped_no_tax_mapping",
+				f"No Shopware Tax Mapping found for storefront {storefront.name} and tax rate {tax_rate}%.",
+			)
+
+		so.append(
+			"taxes",
+			{
+				"charge_type": "Actual",
+				"account_head": account_head,
+				"tax_amount": flt(entry.get("tax")),
+				"rate": tax_rate,
+				"description": f"{tax_rate}% (Shopware)",
+			},
+		)
 
 
 def _resolve_conversion_rate(order_currency: str, company: str, transaction_date) -> float:

@@ -98,7 +98,7 @@ class ShopwareAccount(Document):
 
 		message = _(
 			"Imported {0} new Sales Order(s). Skipped: {1} already imported, {2} cancelled, "
-			"{3} unknown storefront, {4} unknown customer, {5} unresolvable item."
+			"{3} unknown storefront, {4} unknown customer, {5} unresolvable item, {6} unmapped tax rate."
 		).format(
 			result["created"],
 			result["skipped_existing"],
@@ -106,6 +106,7 @@ class ShopwareAccount(Document):
 			result["skipped_no_storefront"],
 			result["skipped_no_customer"],
 			result["skipped_item_not_found"],
+			result["skipped_no_tax_mapping"],
 		)
 		if result["failed"]:
 			message += " " + _("{0} order(s) failed - see Error Log for details.").format(result["failed"])
