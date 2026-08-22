@@ -17,9 +17,10 @@ class ShopwareStorefront(Document):
 		self._validate_warehouse_company()
 
 	@frappe.whitelist()
-	def fetch_sales_channel_id(self) -> None:
-		"""Match this storefront's domains against Shopware and fill sales_channel_id."""
-		own_domains = {_normalize_url(row.domain) for row in self.domains}
+	def fetch_shopware_mapping(self) -> None:
+		"""Match this storefront's domains against Shopware; fill sales_channel_id and
+		per-domain shopware_language_id."""
+		own_domains = {_normalize_url(row.domain): row for row in self.domains}
 
 		try:
 			domains = list_sales_channel_domains(self.shopware_account)
@@ -27,9 +28,13 @@ class ShopwareStorefront(Document):
 			frappe.msgprint(str(e), title=_("Fetch Failed"), indicator="red")
 			return
 
-		matching_channel_ids = {
-			d["salesChannelId"] for d in domains if _normalize_url(d.get("url", "")) in own_domains
-		}
+		matching_channel_ids = set()
+		for d in domains:
+			row = own_domains.get(_normalize_url(d.get("url", "")))
+			if not row:
+				continue
+			matching_channel_ids.add(d["salesChannelId"])
+			row.shopware_language_id = d.get("languageId")
 
 		if not matching_channel_ids:
 			frappe.msgprint(

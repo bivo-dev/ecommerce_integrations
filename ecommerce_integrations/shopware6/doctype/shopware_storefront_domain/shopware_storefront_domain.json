@@ -8,7 +8,8 @@
  "engine": "InnoDB",
  "field_order": [
   "domain",
-  "language"
+  "language",
+  "shopware_language_id"
  ],
  "fields": [
   {
@@ -26,13 +27,19 @@
    "label": "Language",
    "options": "Language",
    "reqd": 1
+  },
+  {
+   "fieldname": "shopware_language_id",
+   "fieldtype": "Data",
+   "label": "Shopware Language ID",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-08-22 09:13:28.240923",
+ "modified": "2026-08-22 11:42:15.185377",
  "modified_by": "Administrator",
  "module": "shopware6",
  "name": "Shopware Storefront Domain",
