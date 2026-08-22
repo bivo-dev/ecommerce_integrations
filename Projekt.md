@@ -68,6 +68,21 @@ All storefronts run on a **single Shopware 6 instance** (always latest version, 
 
 ---
 
+## Shopware Admin API Gotchas
+
+- **Collection endpoints default to JSON:API format** (`GET /api/sales-channel`,
+  `/api/sales-channel-domain`, and presumably any other DAL entity listing) — fields
+  come back nested under `attributes`, not flat on the object, unless the request sets
+  `Accept: application/json`. Discovered while building #8's `list_sales_channels()`/
+  `list_sales_channel_domains()` (`shopware6/api/sales_channel.py`): without the
+  header, every field read as `None` despite a 200 response with the right item count.
+  `GET /api/_info/version` (used in #6) is unaffected — it's a special info endpoint,
+  not a DAL entity collection, so it already returns flat JSON. **Always set
+  `Accept: application/json` on new Admin API calls unless you specifically want
+  JSON:API.**
+
+---
+
 ## Architecture Decisions
 
 - **ERPNext is the leading system** — product data, pricing, and stock are managed in ERPNext and pushed to Shopware. Never the other way around.
@@ -96,6 +111,12 @@ When code is ported from `reference/julian/*` or `reference/marcel/*` into `shop
 ```
 
 Prefer `git cherry-pick -x` (keeps the origin commit hash in the message automatically) over manual copy-paste where possible.
+
+See also `CONTRIBUTORS.md` (repo root) — a standalone, always-visible credits page for
+Julian (TubaApollo) and Marcel1 (DrdotHouse2106), plus the license rationale. Under
+GPLv3 (see `LICENSE`), copyright/license notices in this repo may not be stripped when
+the code is redistributed or modified (GPLv3 §4/§5) — this attribution is legally
+binding, not just a convention.
 
 ---
 
@@ -139,6 +160,23 @@ Julian's work covers multi-channel branding/checkout fields and a separate Medus
 ```bash
 git log reference/julian/feat/multi-channel-integrations --oneline
 ```
+
+### Julian's Webhook Plugin (separate project, not part of this fork)
+
+[`TubaApollo/shopware6-erpnext-webhook`](https://github.com/TubaApollo/shopware6-erpnext-webhook)
+— a standalone Shopware 6 PHP plugin (composer package
+`tubaapollo/shopware-webhook-connector`, **MIT-licensed**, independent of this repo's
+GPLv3). Not something to merge or cherry-pick — different language, different repo,
+installed inside Shopware rather than ERPNext. Relevant as a **design reference for
+Milestone 8** (order import, see #27): it sends signed (HMAC-SHA256) webhooks on
+`order.placed`, `order.state.changed`, `order_transaction.state.changed`, and
+`customer.written`, with a ready-made ERPNext preset that already targets
+`https://your-erpnext.com/api/method/ecommerce_integrations.shopware6.connection.webhook_handler`
+as the receiving endpoint — i.e. it anticipates a `shopware6/connection.py` with a
+whitelisted `webhook_handler()` function on our side. Worth reviewing when #27 is
+tackled, to decide whether order import should be poll-based (`GET /api/order`, as
+currently scoped) or webhook-driven using this plugin's payload shape — see comment on
+#27.
 
 ### Cherry-pick approach
 
