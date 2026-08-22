@@ -169,6 +169,19 @@ git pull upstream main
 ```
 Rebasing `shopware6-dach` onto an updated `main`/`develop` is a deliberate, separate step — not done automatically, since it can conflict with in-progress work.
 
+### Purpose of local `main`/`develop` — and the path to a PR against Frappe
+
+Technically, local `main`/`develop` are **redundant** with `remotes/upstream/main`/`remotes/upstream/develop` (already available after any `git fetch upstream`). We keep them anyway because they're cheap to maintain (fast-forward only, never diverges) and because they serve two real purposes:
+
+1. **Make Frappe's upstream state available on Forgejo itself** — so the current state is visible in the Forgejo web UI and usable even from a machine/clone that only has the `origin` remote configured, without needing `upstream` added separately.
+2. **Serve as the base for the eventual PR branch back to Frappe.** `main`/`develop` are *not* that PR branch themselves — they stay clean, untouched mirrors. The actual contribution workflow, once `shopware6-dach` is stable enough:
+   - Cut a new branch from an up-to-date `develop` (e.g. `upstream-pr/shopware6`)
+   - Cherry-pick only the clean, relevant commits from `shopware6-dach` — never the reference-code commits from `reference/julian/*` / `reference/marcel/*` as-is, and never work-in-progress/dead-end commits
+   - Push that branch to the `github` mirror (`csaeum/ecommerce_integrations`) — the mirror stops being push-only-CI at that point and becomes the actual PR source, since Frappe's upstream lives on GitHub, not Forgejo
+   - Open the PR from there against `frappe/ecommerce_integrations`
+
+This PR branch does not exist yet — it gets created once there's something on `shopware6-dach` worth contributing back.
+
 ---
 
 ## Daily Sync Policy
