@@ -51,3 +51,18 @@ Decisions für den fachlichen Kontext, in dem ein Punkt jeweils gefunden wurde.
   than UUIDs) and Marcel's fork's bulk `_action/sync` API (which does document UUID
   keys as valid). Live-verified this produces one correct, distinct
   `product-translation` row per language.
+
+- **`price.linked: true` does not make the Admin API compute the missing
+  gross/net value** — `gross` and `net` are always both mandatory on `POST`/`PATCH`,
+  regardless of `linked`; omitting `net` (with only `gross` + `linked: true` set)
+  returns `400 "This field is missing."`, pointer `/0/price/0/net`. `linked` is
+  purely a UI hint for the Shopware Administration's price editor (its client-side
+  JS recalculates the other field when a human edits gross or net there) — it has no
+  effect on what the Admin API accepts or stores. Discovered live while building #18
+  (`shopware6/api/price.py`): both values must always be computed and sent
+  explicitly. Related: the Administration's own gross→net calculation is **not**
+  rounded to 2 decimals — watched live (49.99 gross at 19% tax → `42.008403361345`
+  in the price editor). A plain, unrounded Python float division
+  (`gross / (1 + tax_rate / 100)`) reproduces this almost exactly
+  (`42.00840336134454`) — rounding to 2 decimals here would introduce a real error
+  Shopware itself avoids.
