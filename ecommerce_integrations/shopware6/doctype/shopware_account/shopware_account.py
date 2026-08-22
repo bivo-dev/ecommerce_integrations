@@ -9,6 +9,7 @@ from frappe.model.document import Document
 from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError, get_version
 from ecommerce_integrations.shopware6.api.category import import_categories as _import_categories
 from ecommerce_integrations.shopware6.api.product import import_products as _import_products
+from ecommerce_integrations.shopware6.api.reconcile import reconcile_items as _reconcile_items
 from ecommerce_integrations.shopware6.constants import (
 	SHOPWARE_CATEGORY_ID_FIELD,
 	SHOPWARE_PRODUCT_ID_FIELD,
@@ -69,6 +70,23 @@ class ShopwareAccount(Document):
 		frappe.msgprint(
 			_("Imported {0} new Item(s), {1} already existed.").format(result["created"], result["skipped"]),
 			title=_("Product Import Complete"),
+			indicator="green",
+		)
+
+	@frappe.whitelist()
+	def reconcile_items(self) -> None:
+		"""Link pre-existing ERPNext Items to Shopware products/variants by item_code."""
+		try:
+			result = _reconcile_items(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Reconciliation Failed"), indicator="red")
+			return
+
+		frappe.msgprint(
+			_("Linked {0} Item(s). {1} already linked, {2} not found in Shopware.").format(
+				result["linked"], result["already_linked"], result["not_found"]
+			),
+			title=_("Reconciliation Complete"),
 			indicator="green",
 		)
 
