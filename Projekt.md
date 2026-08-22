@@ -169,6 +169,26 @@ git pull upstream main
 ```
 Rebasing `shopware6-dach` onto an updated `main`/`develop` is a deliberate, separate step — not done automatically, since it can conflict with in-progress work.
 
+**Important: `upstream/develop` is not the right sync target for us.** Checked 2026-08-22:
+`upstream/develop` and `upstream/version-16` have diverged from each other (neither is an
+ancestor of the other). `develop` pins `frappe = ">=16.0.0-dev,<=17.0.0-dev"` — a
+deliberately wide, bleeding-edge range reaching into v17-dev — while `version-16` pins
+the exact stable `>=16.0.0,<17.0.0` we target. `develop` also carries unrelated
+Unicommerce feature work not relevant to us. **Always sync `shopware6-dach` against
+`upstream/version-16`, not `upstream/develop`.**
+
+Given how merge-heavy `shopware6-dach`'s own history already is (many old
+`Merge pull request ...`/`Merge branch 'develop'` commits from previous upstream
+syncs), a linear `git rebase` was rejected in favor of a single
+`git merge upstream/version-16` — one round of conflict resolution instead of one
+per replayed commit, and no force-push needed. Last synced this way: 2026-08-22
+(merge commit `84059ce`), resolving conflicts in `pyproject.toml` (kept our
+`boto3~=1.34.143` pin, `[project.urls]`, and the `isort` config — none of which
+existed at the fork point, so they're intentional additions, not upstream regressions)
+and `.gitignore`; all other conflicting files (`amazon/`, `shopify/`, `unicommerce/`,
+CI workflows, `.pre-commit-config.yaml`) were taken as-is from upstream, since our
+side only had stale lint-fix commits there, never intentional changes.
+
 ### Purpose of local `main`/`develop` — and the path to a PR against Frappe
 
 Technically, local `main`/`develop` are **redundant** with `remotes/upstream/main`/`remotes/upstream/develop` (already available after any `git fetch upstream`). We keep them anyway because they're cheap to maintain (fast-forward only, never diverges) and because they serve two real purposes:
