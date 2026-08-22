@@ -66,3 +66,22 @@ Decisions für den fachlichen Kontext, in dem ein Punkt jeweils gefunden wurde.
   (`gross / (1 + tax_rate / 100)`) reproduces this almost exactly
   (`42.00840336134454`) — rounding to 2 decimals here would introduce a real error
   Shopware itself avoids.
+
+- **Re-`PATCH`ing a parent product's `configuratorSettings` with an `optionId`
+  that's already linked from a prior write fails with a `500`** —
+  `SQLSTATE[23000]: Integrity constraint violation: 1452 Cannot add or update a
+  child row: a foreign key constraint fails (db.product_configurator_setting,
+  CONSTRAINT fk.product_configurator_setting.property_group_option_id FOREIGN KEY
+  (property_group_option_id) REFERENCES property_group_option (id) ON UPDATE
+  CASCADE)`. Discovered live while building #19 (`shopware6/api/product.py`) on a
+  second `push_variants()` run against a template product that already had
+  `configuratorSettings` from the first run. **Fix**: before PATCHing the new
+  `configuratorSettings` list, fetch the product's existing settings (`POST
+  /api/search/product` with `associations: {configuratorSettings: {}}`) and
+  `DELETE` each one individually via `/api/product/{productId}/configurator-
+  settings/{settingId}` (`settingId` is the setting row's own id, not the
+  `optionId`) — then the PATCH succeeds cleanly. **Scoped to the parent only**:
+  the identical re-send pattern on a variant's own `options` field (re-PATCHing
+  an already-linked option without clearing first) was live-tested separately and
+  succeeds without error — so the delete-first step is only needed in
+  `_push_template()`, not `_push_variant()`.

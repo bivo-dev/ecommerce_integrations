@@ -4,7 +4,7 @@ import frappe
 import requests
 
 from ecommerce_integrations.shopware6.api.auth import REQUEST_TIMEOUT, build_url, get_access_token
-from ecommerce_integrations.shopware6.constants import SHOPWARE_PRODUCT_ID_FIELD
+from ecommerce_integrations.shopware6.constants import SHOPWARE_PRODUCT_ID_FIELD, SHOPWARE_VARIANT_ID_FIELD
 
 PRODUCT_ENDPOINT = "/api/product"
 CURRENCY_SEARCH_ENDPOINT = "/api/search/currency"
@@ -20,11 +20,13 @@ class _PriceConflict(Exception):
 
 
 def push_prices(shopware_account: str) -> dict:
-	"""Push real prices and tax id for every simple Item already pushed to Shopware
-	(#16), reading price_list_rate from each active Storefront's configured Price
-	List. One PATCH /api/product/{id} per item, with a price array carrying one
-	entry per distinct currency across this item's storefronts and the item's real
-	taxId (replacing #16's arbitrary placeholder).
+	"""Push real prices and tax id for every Item already pushed to Shopware as a
+	standalone product or a variant (#16/#19 - `has_variants=0` covers both; template
+	Items, `has_variants=1`, are correctly excluded and keep #16/#19's `price: 0`
+	placeholder), reading price_list_rate from each active Storefront's configured
+	Price List. One PATCH /api/product/{id} per item, with a price array carrying
+	one entry per distinct currency across this item's storefronts and the item's
+	real taxId (replacing #16's arbitrary placeholder).
 
 	`gross` is the ERPNext price list rate as-is (the exact customer-facing price);
 	`net` is a raw, unrounded `gross / (1 + tax_rate/100)` float division - live
@@ -53,12 +55,15 @@ def push_prices(shopware_account: str) -> dict:
 
 	items = frappe.get_all(
 		"Item",
-		filters={"has_variants": 0, "variant_of": ["in", ["", None]]},
-		fields=["name", "item_code", SHOPWARE_PRODUCT_ID_FIELD],
+		filters={"has_variants": 0},
+		fields=["name", "item_code", SHOPWARE_PRODUCT_ID_FIELD, SHOPWARE_VARIANT_ID_FIELD],
 	)
 
 	for item in items:
-		product_id = item.get(SHOPWARE_PRODUCT_ID_FIELD)
+		# A variant Item (variant_of set, #19) stores its Shopware id under
+		# SHOPWARE_VARIANT_ID_FIELD, not SHOPWARE_PRODUCT_ID_FIELD - a standalone
+		# Item (#16) only ever has the latter set, so this never picks the wrong one.
+		product_id = item.get(SHOPWARE_VARIANT_ID_FIELD) or item.get(SHOPWARE_PRODUCT_ID_FIELD)
 		if not product_id:
 			counts["skipped_not_pushed"] += 1
 			continue

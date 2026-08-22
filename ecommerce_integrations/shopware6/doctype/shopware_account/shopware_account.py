@@ -11,6 +11,7 @@ from ecommerce_integrations.shopware6.api.category import import_categories as _
 from ecommerce_integrations.shopware6.api.product import import_products as _import_products
 from ecommerce_integrations.shopware6.api.price import push_prices as _push_prices
 from ecommerce_integrations.shopware6.api.product import push_items as _push_items
+from ecommerce_integrations.shopware6.api.product import push_variants as _push_variants
 from ecommerce_integrations.shopware6.api.reconcile import reconcile_items as _reconcile_items
 from ecommerce_integrations.shopware6.api.translation import push_translations as _push_translations
 from ecommerce_integrations.shopware6.constants import (
@@ -155,6 +156,34 @@ class ShopwareAccount(Document):
 		)
 		if result["failed"]:
 			message += " " + _("{0} price(s) failed - see Error Log for details.").format(result["failed"])
+
+		frappe.msgprint(
+			message,
+			title=_("Push Complete"),
+			indicator="orange" if result["failed"] else "green",
+		)
+
+	@frappe.whitelist()
+	def push_variants(self) -> None:
+		"""Push template Items and their variant children to Shopware as a parent product with configurator-linked variants."""
+		try:
+			result = _push_variants(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Push Failed"), indicator="red")
+			return
+
+		message = _(
+			"Pushed {0} new template(s), updated {1}. Pushed {2} new variant(s), updated {3}."
+		).format(
+			result["templates_created"],
+			result["templates_updated"],
+			result["variants_created"],
+			result["variants_updated"],
+		)
+		if result["failed"]:
+			message += " " + _("{0} template(s)/variant(s) failed - see Error Log for details.").format(
+				result["failed"]
+			)
 
 		frappe.msgprint(
 			message,

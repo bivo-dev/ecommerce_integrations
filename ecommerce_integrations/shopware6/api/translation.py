@@ -8,15 +8,18 @@ from ecommerce_integrations.shopware6.constants import (
 	META_DESCRIPTION_FIELD,
 	META_TITLE_FIELD,
 	SHOPWARE_PRODUCT_ID_FIELD,
+	SHOPWARE_VARIANT_ID_FIELD,
 )
 
 PRODUCT_ENDPOINT = "/api/product"
 
 
 def push_translations(shopware_account: str) -> dict:
-	"""Push name/description/meta_title/meta_description for every simple Item
-	already pushed to Shopware (#16), for every distinct language configured across
-	this account's active Storefronts' domains (#7/#11).
+	"""Push name/description/meta_title/meta_description for every Item already
+	pushed to Shopware as a standalone product or a variant (#16/#19 -
+	`has_variants=0` covers both; template Items, `has_variants=1`, are correctly
+	excluded), for every distinct language configured across this account's active
+	Storefronts' domains (#7/#11).
 
 	One item corresponds to one Shopware product; one PATCH /api/product/{id} call
 	writes all its languages at once via a nested `translations` object keyed by
@@ -39,7 +42,7 @@ def push_translations(shopware_account: str) -> dict:
 
 	items = frappe.get_all(
 		"Item",
-		filters={"has_variants": 0, "variant_of": ["in", ["", None]]},
+		filters={"has_variants": 0},
 		fields=[
 			"name",
 			"item_name",
@@ -47,6 +50,7 @@ def push_translations(shopware_account: str) -> dict:
 			META_TITLE_FIELD,
 			META_DESCRIPTION_FIELD,
 			SHOPWARE_PRODUCT_ID_FIELD,
+			SHOPWARE_VARIANT_ID_FIELD,
 		],
 	)
 
@@ -55,7 +59,10 @@ def push_translations(shopware_account: str) -> dict:
 	failed = 0
 
 	for item in items:
-		product_id = item.get(SHOPWARE_PRODUCT_ID_FIELD)
+		# See price.py's push_prices() for why both fields are checked: a variant
+		# Item (#19) stores its id under SHOPWARE_VARIANT_ID_FIELD, a standalone Item
+		# (#16) only ever has SHOPWARE_PRODUCT_ID_FIELD set.
+		product_id = item.get(SHOPWARE_VARIANT_ID_FIELD) or item.get(SHOPWARE_PRODUCT_ID_FIELD)
 		if not product_id:
 			skipped_not_pushed += 1
 			continue

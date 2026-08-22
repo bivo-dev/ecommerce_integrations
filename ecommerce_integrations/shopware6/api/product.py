@@ -21,6 +21,10 @@ PRODUCT_SEARCH_ENDPOINT = "/api/search/product"
 PRODUCT_ENDPOINT = "/api/product"
 TAX_SEARCH_ENDPOINT = "/api/search/tax"
 CURRENCY_SEARCH_ENDPOINT = "/api/search/currency"
+PROPERTY_GROUP_ENDPOINT = "/api/property-group"
+PROPERTY_GROUP_SEARCH_ENDPOINT = "/api/search/property-group"
+PROPERTY_GROUP_OPTION_ENDPOINT = "/api/property-group-option"
+PROPERTY_GROUP_OPTION_SEARCH_ENDPOINT = "/api/search/property-group-option"
 PAGE_SIZE = 100
 FALLBACK_ITEM_GROUP = "All Item Groups"
 DEFAULT_STOCK_UOM = "Nos"
@@ -283,6 +287,311 @@ def _push_item(item, access_token: str, url: str, tax_id: str, currency_id: str)
 	)
 	response.raise_for_status()
 	frappe.db.set_value("Item", item.name, SHOPWARE_PRODUCT_ID_FIELD, new_id, update_modified=False)
+	return "created"
+
+
+def push_variants(shopware_account: str) -> dict:
+	"""Push ERPNext template Items (has_variants=1) and their variant children to
+	Shopware: the template becomes a parent product carrying `configuratorSettings`,
+	each variant becomes a child product with `parentId` + `options`. Item
+	Attributes become Shopware property groups, their values - only the ones
+	actually used by a variant, not the full declared value list - become
+	property-group options (created or reused by name, cached per run, no
+	persisted mapping in ERPNext).
+
+	Every run pushes all matching templates/variants unconditionally, create if
+	unlinked, update (name/active/configuratorSettings resp. options) if linked -
+	same idempotent, non-deleting semantics as #16. Real variant prices/tax are
+	#18's `push_prices()` scope, not duplicated here.
+
+	Returns {"templates_created": int, "templates_updated": int,
+	"variants_created": int, "variants_updated": int, "failed": int}.
+	"""
+	access_token = get_access_token(shopware_account)
+	account = frappe.get_doc("Shopware Account", shopware_account)
+	url = build_url(account, PRODUCT_ENDPOINT)
+
+	tax_id = _get_fallback_tax_id(access_token, account)
+	currency_id = _get_default_currency_id(access_token, account)
+
+	templates = frappe.get_all(
+		"Item",
+		filters={"has_variants": 1},
+		fields=["name", "item_code", "item_name", "disabled", SHOPWARE_PRODUCT_ID_FIELD],
+	)
+
+	counts = {"templates_created": 0, "templates_updated": 0, "variants_created": 0, "variants_updated": 0, "failed": 0}
+	property_group_ids: dict[str, str] = {}
+	property_option_ids: dict[tuple[str, str], str] = {}
+
+	for template in templates:
+		variants = frappe.get_all(
+			"Item",
+			filters={"variant_of": template.item_code},
+			fields=["name", "item_code", "item_name", "disabled", SHOPWARE_VARIANT_ID_FIELD],
+		)
+		if not variants:
+			continue
+
+		try:
+			option_ids_by_variant, all_option_ids = _resolve_variant_options(
+				variants, access_token, account, property_group_ids, property_option_ids
+			)
+		except requests.exceptions.RequestException as e:
+			counts["failed"] += 1
+			frappe.log_error(title="Shopware Variant: Push Failed", message=f"Template: {template.name}\n{e}")
+			continue
+
+		try:
+			result = _push_template(template, list(all_option_ids), access_token, account, url, tax_id, currency_id)
+		except requests.exceptions.RequestException as e:
+			counts["failed"] += 1
+			frappe.log_error(title="Shopware Variant: Push Failed", message=f"Template: {template.name}\n{e}")
+			continue
+		counts[f"templates_{result}"] += 1
+
+		parent_id = frappe.db.get_value("Item", template.name, SHOPWARE_PRODUCT_ID_FIELD)
+
+		for variant in variants:
+			try:
+				result = _push_variant(
+					variant, parent_id, option_ids_by_variant[variant.name], access_token, url, tax_id, currency_id
+				)
+			except requests.exceptions.RequestException as e:
+				counts["failed"] += 1
+				frappe.log_error(title="Shopware Variant: Push Failed", message=f"Item: {variant.name}\n{e}")
+				continue
+			counts[f"variants_{result}"] += 1
+
+	frappe.db.commit()
+
+	return counts
+
+
+def _resolve_variant_options(
+	variants: list,
+	access_token: str,
+	account,
+	property_group_ids: dict[str, str],
+	property_option_ids: dict[tuple[str, str], str],
+) -> tuple[dict[str, list[str]], set[str]]:
+	"""Ensure a Shopware property group + option exists for every attribute/value
+	actually used across `variants`' own `Item Variant Attribute` rows. Returns
+	({variant Item name: [option ids]}, {all option ids used by any variant})."""
+	option_ids_by_variant: dict[str, list[str]] = {}
+	all_option_ids: set[str] = set()
+
+	for variant in variants:
+		rows = frappe.get_all(
+			"Item Variant Attribute", filters={"parent": variant.name}, fields=["attribute", "attribute_value"]
+		)
+		variant_option_ids = []
+		for row in rows:
+			if not row.attribute_value:
+				continue
+			group_id = _ensure_property_group(row.attribute, access_token, account, property_group_ids)
+			option_id = _ensure_property_option(group_id, row.attribute_value, access_token, account, property_option_ids)
+			variant_option_ids.append(option_id)
+			all_option_ids.add(option_id)
+		option_ids_by_variant[variant.name] = variant_option_ids
+
+	return option_ids_by_variant, all_option_ids
+
+
+def _ensure_property_group(name: str, access_token: str, account, cache: dict[str, str]) -> str:
+	"""Return the id of the Shopware property group with this name, creating it if
+	missing. Cached per push_variants() run - no persisted mapping in ERPNext."""
+	if name in cache:
+		return cache[name]
+
+	headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+	response = requests.post(
+		build_url(account, PROPERTY_GROUP_SEARCH_ENDPOINT),
+		json={"filter": [{"type": "equals", "field": "name", "value": name}], "limit": 1},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	data = response.json().get("data", [])
+	if data:
+		cache[name] = data[0]["id"]
+		return cache[name]
+
+	group_id = uuid.uuid4().hex
+	response = requests.post(
+		build_url(account, PROPERTY_GROUP_ENDPOINT),
+		json={"id": group_id, "name": name, "displayType": "text", "sortingType": "alphanumeric"},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	cache[name] = group_id
+	return group_id
+
+
+def _ensure_property_option(
+	group_id: str, value: str, access_token: str, account, cache: dict[tuple[str, str], str]
+) -> str:
+	"""Return the id of the Shopware property-group option with this value within
+	the given group, creating it if missing. Cached per push_variants() run."""
+	key = (group_id, value)
+	if key in cache:
+		return cache[key]
+
+	headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+	response = requests.post(
+		build_url(account, PROPERTY_GROUP_OPTION_SEARCH_ENDPOINT),
+		json={
+			"filter": [
+				{"type": "equals", "field": "groupId", "value": group_id},
+				{"type": "equals", "field": "name", "value": value},
+			],
+			"limit": 1,
+		},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	data = response.json().get("data", [])
+	if data:
+		cache[key] = data[0]["id"]
+		return cache[key]
+
+	option_id = uuid.uuid4().hex
+	response = requests.post(
+		build_url(account, PROPERTY_GROUP_OPTION_ENDPOINT),
+		json={"id": option_id, "groupId": group_id, "name": value},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	cache[key] = option_id
+	return option_id
+
+
+def _push_template(
+	item, option_ids: list[str], access_token: str, account, url: str, tax_id: str, currency_id: str
+) -> str:
+	"""Create or update a template Item as a Shopware parent product, with
+	configuratorSettings covering every option actually used by its variants (sent
+	on both create and update, so an existing product doesn't lose its configurator
+	axis on a later run). Returns "created" or "updated".
+
+	On update, existing configuratorSettings are deleted first, one by one, before
+	the new list is PATCHed in. Live-verified this is required: re-sending an
+	optionId that's already linked from a prior run fails with a 500 foreign key
+	violation (`product_configurator_setting.property_group_option_id`); deleting
+	first and then re-linking works cleanly. Variant `options` doesn't have this
+	problem (re-sending an already-linked option there succeeds), so the clear-first
+	step is only needed here - see docs/stolperfallen.md."""
+	headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+	existing_id = item.get(SHOPWARE_PRODUCT_ID_FIELD)
+	configurator_settings = [{"optionId": option_id} for option_id in option_ids]
+
+	if existing_id:
+		_clear_configurator_settings(existing_id, access_token, account)
+		response = requests.patch(
+			f"{url}/{existing_id}",
+			json={
+				"name": item.item_name,
+				"active": not item.disabled,
+				"configuratorSettings": configurator_settings,
+			},
+			headers=headers,
+			timeout=REQUEST_TIMEOUT,
+		)
+		response.raise_for_status()
+		return "updated"
+
+	new_id = uuid.uuid4().hex
+	response = requests.post(
+		url,
+		json={
+			"id": new_id,
+			"productNumber": item.item_code,
+			"name": item.item_name,
+			"active": not item.disabled,
+			"taxId": tax_id,
+			"stock": 0,
+			"price": [{"currencyId": currency_id, "gross": 0, "net": 0, "linked": False}],
+			"configuratorSettings": configurator_settings,
+		},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	frappe.db.set_value("Item", item.name, SHOPWARE_PRODUCT_ID_FIELD, new_id, update_modified=False)
+	return "created"
+
+
+def _clear_configurator_settings(product_id: str, access_token: str, account) -> None:
+	"""Delete every existing product-configurator-setting row on this product, one
+	by one via its own endpoint - required before re-PATCHing configuratorSettings
+	on update, see _push_template's docstring."""
+	headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+	response = requests.post(
+		build_url(account, PRODUCT_SEARCH_ENDPOINT),
+		json={
+			"filter": [{"type": "equals", "field": "id", "value": product_id}],
+			"associations": {"configuratorSettings": {}},
+		},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	data = response.json().get("data", [])
+	if not data:
+		return
+
+	for setting in data[0].get("configuratorSettings") or []:
+		response = requests.delete(
+			build_url(account, f"{PRODUCT_ENDPOINT}/{product_id}/configurator-settings/{setting['id']}"),
+			headers=headers,
+			timeout=REQUEST_TIMEOUT,
+		)
+		response.raise_for_status()
+
+
+def _push_variant(
+	item, parent_id: str, option_ids: list[str], access_token: str, url: str, tax_id: str, currency_id: str
+) -> str:
+	"""Create or update a variant Item as a Shopware child product linked to its
+	parent via `parentId`, with `options` covering its own attribute values (sent
+	on both create and update, same reasoning as _push_template). Returns
+	"created" or "updated"."""
+	headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+	existing_id = item.get(SHOPWARE_VARIANT_ID_FIELD)
+	options = [{"id": option_id} for option_id in option_ids]
+
+	if existing_id:
+		response = requests.patch(
+			f"{url}/{existing_id}",
+			json={"name": item.item_name, "active": not item.disabled, "parentId": parent_id, "options": options},
+			headers=headers,
+			timeout=REQUEST_TIMEOUT,
+		)
+		response.raise_for_status()
+		return "updated"
+
+	new_id = uuid.uuid4().hex
+	response = requests.post(
+		url,
+		json={
+			"id": new_id,
+			"parentId": parent_id,
+			"productNumber": item.item_code,
+			"name": item.item_name,
+			"active": not item.disabled,
+			"taxId": tax_id,
+			"stock": 0,
+			"price": [{"currencyId": currency_id, "gross": 0, "net": 0, "linked": False}],
+			"options": options,
+		},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	frappe.db.set_value("Item", item.name, SHOPWARE_VARIANT_ID_FIELD, new_id, update_modified=False)
 	return "created"
 
 
