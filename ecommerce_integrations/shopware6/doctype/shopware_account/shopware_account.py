@@ -8,7 +8,8 @@ from frappe.model.document import Document
 
 from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError, get_version
 from ecommerce_integrations.shopware6.api.category import import_categories as _import_categories
-from ecommerce_integrations.shopware6.constants import SHOPWARE_CATEGORY_ID_FIELD
+from ecommerce_integrations.shopware6.api.product import import_products as _import_products
+from ecommerce_integrations.shopware6.constants import SHOPWARE_CATEGORY_ID_FIELD, SHOPWARE_PRODUCT_ID_FIELD
 
 
 class ShopwareAccount(Document):
@@ -52,9 +53,24 @@ class ShopwareAccount(Document):
 			indicator="green",
 		)
 
+	@frappe.whitelist()
+	def import_products(self) -> None:
+		"""Import Shopware products from this account as ERPNext Items."""
+		try:
+			result = _import_products(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Import Failed"), indicator="red")
+			return
+
+		frappe.msgprint(
+			_("Imported {0} new Item(s), {1} already existed.").format(result["created"], result["skipped"]),
+			title=_("Product Import Complete"),
+			indicator="green",
+		)
+
 
 def setup_custom_fields() -> None:
-	"""Create the shopware_category_id custom field on Item Group, if not already present."""
+	"""Create the Shopware ID custom fields on Item Group and Item, if not already present."""
 	create_custom_fields(
 		{
 			"Item Group": [
@@ -66,6 +82,16 @@ def setup_custom_fields() -> None:
 					read_only=1,
 					print_hide=1,
 				)
-			]
+			],
+			"Item": [
+				dict(
+					fieldname=SHOPWARE_PRODUCT_ID_FIELD,
+					label="Shopware Product ID",
+					fieldtype="Data",
+					insert_after="item_code",
+					read_only=1,
+					print_hide=1,
+				)
+			],
 		}
 	)

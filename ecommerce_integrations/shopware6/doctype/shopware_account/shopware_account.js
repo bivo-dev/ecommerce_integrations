@@ -10,5 +10,8 @@ frappe.ui.form.on("Shopware Account", {
 		frm.add_custom_button(__("Import Categories"), () => {
 			frappe.call({ doc: frm.doc, method: "import_categories" });
 		});
+		frm.add_custom_button(__("Import Products"), () => {
+			frappe.call({ doc: frm.doc, method: "import_products" });
+		});
 	},
 });
