@@ -9,7 +9,11 @@ from frappe.model.document import Document
 from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError, get_version
 from ecommerce_integrations.shopware6.api.category import import_categories as _import_categories
 from ecommerce_integrations.shopware6.api.product import import_products as _import_products
-from ecommerce_integrations.shopware6.constants import SHOPWARE_CATEGORY_ID_FIELD, SHOPWARE_PRODUCT_ID_FIELD
+from ecommerce_integrations.shopware6.constants import (
+	SHOPWARE_CATEGORY_ID_FIELD,
+	SHOPWARE_PRODUCT_ID_FIELD,
+	SHOPWARE_VARIANT_ID_FIELD,
+)
 
 
 class ShopwareAccount(Document):
@@ -91,7 +95,15 @@ def setup_custom_fields() -> None:
 					insert_after="item_code",
 					read_only=1,
 					print_hide=1,
-				)
+				),
+				dict(
+					fieldname=SHOPWARE_VARIANT_ID_FIELD,
+					label="Shopware Variant ID",
+					fieldtype="Data",
+					insert_after=SHOPWARE_PRODUCT_ID_FIELD,
+					read_only=1,
+					print_hide=1,
+				),
 			],
 		}
 	)
