@@ -13,6 +13,7 @@ class ShopwareStorefront(Document):
 	def validate(self) -> None:
 		self._validate_unique_country_per_account()
 		self._validate_unique_domain_languages()
+		self._validate_price_list_currency()
 
 	@frappe.whitelist()
 	def fetch_sales_channel_id(self) -> None:
@@ -73,6 +74,17 @@ class ShopwareStorefront(Document):
 			if row.language in seen_languages:
 				frappe.throw(_("Language {0} is assigned to more than one domain.").format(row.language))
 			seen_languages.add(row.language)
+
+	def _validate_price_list_currency(self) -> None:
+		if not self.price_list:
+			return
+		price_list_currency = frappe.db.get_value("Price List", self.price_list, "currency")
+		if price_list_currency and price_list_currency != self.currency:
+			frappe.throw(
+				_("Price List {0} uses currency {1}, which does not match this storefront's currency {2}.").format(
+					self.price_list, price_list_currency, self.currency
+				)
+			)
 
 
 def _normalize_url(url: str) -> str:
