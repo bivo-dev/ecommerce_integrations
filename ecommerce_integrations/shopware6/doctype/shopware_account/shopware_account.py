@@ -13,6 +13,7 @@ from ecommerce_integrations.shopware6.api.price import push_prices as _push_pric
 from ecommerce_integrations.shopware6.api.product import push_items as _push_items
 from ecommerce_integrations.shopware6.api.product import push_variants as _push_variants
 from ecommerce_integrations.shopware6.api.reconcile import reconcile_items as _reconcile_items
+from ecommerce_integrations.shopware6.api.stock import push_stock as _push_stock
 from ecommerce_integrations.shopware6.api.translation import push_translations as _push_translations
 from ecommerce_integrations.shopware6.constants import (
 	META_DESCRIPTION_FIELD,
@@ -184,6 +185,28 @@ class ShopwareAccount(Document):
 			message += " " + _("{0} template(s)/variant(s) failed - see Error Log for details.").format(
 				result["failed"]
 			)
+
+		frappe.msgprint(
+			message,
+			title=_("Push Complete"),
+			indicator="orange" if result["failed"] else "green",
+		)
+
+	@frappe.whitelist()
+	def push_stock(self) -> None:
+		"""Push real stock levels for Items already pushed to Shopware, reading from each active Storefront's configured warehouse."""
+		try:
+			result = _push_stock(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Push Failed"), indicator="red")
+			return
+
+		message = _(
+			"Pushed {0} stock level(s). {1} item(s) not yet pushed to Shopware, {2} without a"
+			" resolvable warehouse - all skipped."
+		).format(result["pushed"], result["skipped_not_pushed"], result["skipped_no_warehouse"])
+		if result["failed"]:
+			message += " " + _("{0} item(s) failed - see Error Log for details.").format(result["failed"])
 
 		frappe.msgprint(
 			message,

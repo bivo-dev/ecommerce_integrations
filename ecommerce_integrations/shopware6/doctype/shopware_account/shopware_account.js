@@ -28,5 +28,8 @@ frappe.ui.form.on("Shopware Account", {
 		frm.add_custom_button(__("Push Variants"), () => {
 			frappe.call({ doc: frm.doc, method: "push_variants" });
 		});
+		frm.add_custom_button(__("Push Stock"), () => {
+			frappe.call({ doc: frm.doc, method: "push_stock" });
+		});
 	},
 });
