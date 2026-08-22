@@ -3,16 +3,16 @@
 
 import unittest
 
+import frappe
+from frappe.tests import IntegrationTestCase
 from shopify.resources import Webhook
 from shopify.session import Session
-
-import frappe
 
 from ecommerce_integrations.shopify import connection
 from ecommerce_integrations.shopify.constants import API_VERSION, SETTING_DOCTYPE
 
 
-class TestShopifyConnection(unittest.TestCase):
+class TestShopifyConnection(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		cls.setting = frappe.get_doc(SETTING_DOCTYPE)

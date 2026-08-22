@@ -101,4 +101,4 @@ class TestShopifyImportProducts(TestCase):
 
 		product_json = json.dumps({"product": item})
 
-		self.fake("products/%s" % product, body=product_json)
+		self.fake(f"products/{product}", body=product_json)

@@ -1,15 +1,16 @@
 import base64
 from typing import Any
 
-import requests
-from pytz import timezone
-
 import frappe
-from frappe import _, _dict
+import requests
+from frappe import _
 from frappe.utils import cint, cstr, get_datetime
+from pytz import timezone
 
 from ecommerce_integrations.unicommerce.constants import SETTINGS_DOCTYPE
 from ecommerce_integrations.unicommerce.utils import create_unicommerce_log
+
+JsonDict = dict[str, Any]
 
 
 class UnicommerceAPIClient:
@@ -40,12 +41,12 @@ class UnicommerceAPIClient:
 		self,
 		endpoint: str,
 		method: str = "POST",
-		headers: dict[str, Any] | None = None,
-		body: dict[str, Any] | None = None,
-		params: dict[str, Any] | None = None,
-		files: dict[str, Any] | None = None,
+		headers: JsonDict | None = None,
+		body: JsonDict | None = None,
+		params: JsonDict | None = None,
+		files: JsonDict | None = None,
 		log_error=True,
-	) -> tuple[_dict | bytes | None, bool]:
+	) -> tuple[JsonDict, bool]:
 		if headers is None:
 			headers = {}
 
@@ -83,7 +84,7 @@ class UnicommerceAPIClient:
 
 		return data, status
 
-	def get_unicommerce_item(self, sku: str, log_error=True) -> _dict | None:
+	def get_unicommerce_item(self, sku: str, log_error=True) -> JsonDict | None:
 		"""Get Unicommerce item data for specified SKU code.
 
 		ref: https://documentation.unicommerce.com/docs/itemtype-get.html
@@ -94,9 +95,7 @@ class UnicommerceAPIClient:
 		if status:
 			return item
 
-	def create_update_item(
-		self, item_dict: dict[str, Any], update=False
-	) -> tuple[_dict | bytes | None, bool]:
+	def create_update_item(self, item_dict: JsonDict, update=False) -> tuple[JsonDict, bool]:
 		"""Create/update item on unicommerce.
 
 		ref: https://documentation.unicommerce.com/docs/createoredit-itemtype.html
@@ -108,7 +107,7 @@ class UnicommerceAPIClient:
 			endpoint = "/services/rest/v1/catalog/itemType/edit"
 		return self.request(endpoint=endpoint, body={"itemType": item_dict})
 
-	def get_sales_order(self, order_code: str) -> _dict | None:
+	def get_sales_order(self, order_code: str) -> JsonDict | None:
 		"""Get details for a sales order.
 
 		ref: https://documentation.unicommerce.com/docs/saleorder-get.html
@@ -128,7 +127,7 @@ class UnicommerceAPIClient:
 		channel: str | None = None,
 		facility_codes: list[str] | None = None,
 		updated_since: int | None = None,
-	) -> list[dict[str, Any]] | None:
+	) -> list[JsonDict] | None:
 		"""Search sales order using specified parameters and return search results.
 
 		ref: https://documentation.unicommerce.com/docs/saleorder-search.html
@@ -152,7 +151,7 @@ class UnicommerceAPIClient:
 
 	def get_inventory_snapshot(
 		self, sku_codes: list[str], facility_code: str, updated_since: int = 1430
-	) -> _dict | None:
+	) -> JsonDict | None:
 		"""Get current inventory snapshot.
 
 		ref: https://documentation.unicommerce.com/docs/inventory-snapshot.html
@@ -222,7 +221,7 @@ class UnicommerceAPIClient:
 
 	def create_sales_invoice(
 		self, so_code: str, so_item_codes: list[str], facility_code: str
-	) -> _dict | None:
+	) -> JsonDict | None:
 		body = {"saleOrderCode": so_code, "saleOrderItemCodes": so_item_codes}
 		extra_headers = {"Facility": facility_code}
 
@@ -282,7 +281,7 @@ class UnicommerceAPIClient:
 
 	def get_sales_invoice(
 		self, shipping_package_code: str, facility_code: str, is_return: bool = False
-	) -> _dict | None:
+	) -> JsonDict | None:
 		"""Get invoice details
 
 		ref: https://documentation.unicommerce.com/docs/invoice-getdetails.html
@@ -336,7 +335,7 @@ class UnicommerceAPIClient:
 			headers=extra_headers,
 		)
 
-	def get_invoice_label(self, shipping_package_code: str, facility_code: str) -> bytes | None:
+	def get_invoice_label(self, shipping_package_code: str, facility_code: str) -> str | None:
 		"""Get the generated label for a given shipping package.
 
 		ref: undocumented.

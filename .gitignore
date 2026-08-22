@@ -3,4 +3,8 @@
 *.egg-info
 *.swp
 tags
-ecommerce_integrations/docs/current*.iml
+ecommerce_integrations/docs/current
+*.iml
+
+.aider*
+.helix

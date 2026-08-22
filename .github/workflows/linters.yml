@@ -1,20 +1,18 @@
 name: Linters
 
 on:
-  pull_request:
-    branches:
-      - main
-      - version-15
+  pull_request: { }
 
 jobs:
+
   linters:
     name: linters
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Python 3.14
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: 3.14
 
@@ -24,7 +22,10 @@ jobs:
       - name: Download Semgrep rules
         run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git frappe-semgrep-rules
 
-      - name: Run Semgrep rules
-        run: |
-          pip install semgrep==1.90.0
-          semgrep ci --config ./frappe-semgrep-rules/rules --config r/python.lang.correctness
+      - uses: returntocorp/semgrep-action@v1
+        env:
+            SEMGREP_TIMEOUT: 120
+        with:
+            config: >-
+              r/python.lang.correctness
+              ./frappe-semgrep-rules/rules
