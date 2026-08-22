@@ -8,6 +8,7 @@ from frappe.model.document import Document
 
 from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError, get_version
 from ecommerce_integrations.shopware6.api.category import import_categories as _import_categories
+from ecommerce_integrations.shopware6.api.order import import_orders as _import_orders
 from ecommerce_integrations.shopware6.api.product import import_products as _import_products
 from ecommerce_integrations.shopware6.api.price import push_prices as _push_prices
 from ecommerce_integrations.shopware6.api.product import push_items as _push_items
@@ -19,6 +20,9 @@ from ecommerce_integrations.shopware6.constants import (
 	META_DESCRIPTION_FIELD,
 	META_TITLE_FIELD,
 	SHOPWARE_CATEGORY_ID_FIELD,
+	SHOPWARE_ORDER_ID_FIELD,
+	SHOPWARE_ORDER_NUMBER_FIELD,
+	SHOPWARE_ORDER_STATUS_FIELD,
 	SHOPWARE_PRODUCT_ID_FIELD,
 	SHOPWARE_STOCK_SYNCED_AT_FIELD,
 	SHOPWARE_STOCK_SYNCED_QTY_FIELD,
@@ -80,6 +84,35 @@ class ShopwareAccount(Document):
 			_("Imported {0} new Item(s), {1} already existed.").format(result["created"], result["skipped"]),
 			title=_("Product Import Complete"),
 			indicator="green",
+		)
+
+	@frappe.whitelist()
+	def import_orders(self) -> None:
+		"""Import new Shopware orders from this account as ERPNext Sales Orders (#27)."""
+		try:
+			result = _import_orders(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Import Failed"), indicator="red")
+			return
+
+		message = _(
+			"Imported {0} new Sales Order(s). Skipped: {1} already imported, {2} cancelled, "
+			"{3} unknown storefront, {4} unknown customer, {5} unresolvable item."
+		).format(
+			result["created"],
+			result["skipped_existing"],
+			result["skipped_cancelled"],
+			result["skipped_no_storefront"],
+			result["skipped_no_customer"],
+			result["skipped_item_not_found"],
+		)
+		if result["failed"]:
+			message += " " + _("{0} order(s) failed - see Error Log for details.").format(result["failed"])
+
+		frappe.msgprint(
+			message,
+			title=_("Order Import Complete"),
+			indicator="orange" if result["failed"] else "green",
 		)
 
 	@frappe.whitelist()
@@ -273,6 +306,32 @@ def setup_custom_fields() -> None:
 					label="Shopware Stock Synced On",
 					fieldtype="Datetime",
 					insert_after=SHOPWARE_STOCK_SYNCED_QTY_FIELD,
+					read_only=1,
+					print_hide=1,
+				),
+			],
+			"Sales Order": [
+				dict(
+					fieldname=SHOPWARE_ORDER_ID_FIELD,
+					label="Shopware Order ID",
+					fieldtype="Data",
+					insert_after="title",
+					read_only=1,
+					print_hide=1,
+				),
+				dict(
+					fieldname=SHOPWARE_ORDER_NUMBER_FIELD,
+					label="Shopware Order Number",
+					fieldtype="Data",
+					insert_after=SHOPWARE_ORDER_ID_FIELD,
+					read_only=1,
+					print_hide=1,
+				),
+				dict(
+					fieldname=SHOPWARE_ORDER_STATUS_FIELD,
+					label="Shopware Order Status",
+					fieldtype="Data",
+					insert_after=SHOPWARE_ORDER_NUMBER_FIELD,
 					read_only=1,
 					print_hide=1,
 				),

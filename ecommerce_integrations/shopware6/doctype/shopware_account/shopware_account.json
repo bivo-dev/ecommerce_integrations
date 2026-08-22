@@ -12,7 +12,8 @@
   "api_url",
   "client_id",
   "client_secret",
-  "is_active"
+  "is_active",
+  "auto_submit_orders"
  ],
  "fields": [
   {
@@ -49,12 +50,19 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Active"
+  },
+  {
+   "default": "0",
+   "description": "Importierte Sales Orders automatisch einreichen (docstatus=1). Wenn deaktiviert (Default), bleiben sie als Entwurf zur manuellen Pruefung stehen.",
+   "fieldname": "auto_submit_orders",
+   "fieldtype": "Check",
+   "label": "Bestellungen automatisch einreichen"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-22 11:24:17.902427",
+ "modified": "2026-08-22 22:19:11.785765",
  "modified_by": "Administrator",
  "module": "shopware6",
  "name": "Shopware Account",

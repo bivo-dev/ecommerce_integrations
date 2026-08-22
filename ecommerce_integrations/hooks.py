@@ -143,6 +143,7 @@ scheduler_events = {
 		"ecommerce_integrations.shopify.order.sync_old_orders",
 		"ecommerce_integrations.amazon.doctype.amazon_sp_api_settings.amazon_sp_api_settings.schedule_get_order_details",
 		"ecommerce_integrations.shopware6.sync.stock.sync_stock_hourly",
+		"ecommerce_integrations.shopware6.sync.order.sync_orders_hourly",
 	],
 	"hourly_long": [
 		"ecommerce_integrations.zenoti.doctype.zenoti_settings.zenoti_settings.sync_invoices",
