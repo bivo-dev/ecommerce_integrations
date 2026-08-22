@@ -1,4 +1,6 @@
-"""Import Shopware 6 products as ERPNext Items, including variants."""
+"""Import and push Shopware 6 products, including variants."""
+
+import uuid
 
 import frappe
 import requests
@@ -16,6 +18,9 @@ from ecommerce_integrations.shopware6.constants import (
 )
 
 PRODUCT_SEARCH_ENDPOINT = "/api/search/product"
+PRODUCT_ENDPOINT = "/api/product"
+TAX_SEARCH_ENDPOINT = "/api/search/tax"
+CURRENCY_SEARCH_ENDPOINT = "/api/search/currency"
 PAGE_SIZE = 100
 FALLBACK_ITEM_GROUP = "All Item Groups"
 DEFAULT_STOCK_UOM = "Nos"
@@ -160,6 +165,125 @@ def import_products(shopware_account: str) -> dict:
 	frappe.db.commit()
 
 	return {"created": created, "skipped": skipped}
+
+
+def push_items(shopware_account: str) -> dict:
+	"""Push all simple ERPNext Items (no variants, no template - those are #19's
+	scope) to Shopware as products: create a new product if the Item has no linked
+	Shopware Product ID yet, otherwise update the existing one. Only item_code, name
+	and active status are synced (per issue scope) - price/stock/tax are set to
+	placeholder values on create only, to satisfy Shopware's mandatory fields, and are
+	never touched again afterwards (#18's scope).
+
+	Returns {"created": int, "updated": int, "failed": int}.
+	"""
+	access_token = get_access_token(shopware_account)
+	account = frappe.get_doc("Shopware Account", shopware_account)
+	url = build_url(account, PRODUCT_ENDPOINT)
+
+	tax_id = _get_fallback_tax_id(access_token, account)
+	currency_id = _get_default_currency_id(access_token, account)
+
+	items = frappe.get_all(
+		"Item",
+		filters={"has_variants": 0, "variant_of": ["in", ["", None]]},
+		fields=["name", "item_code", "item_name", "disabled", SHOPWARE_PRODUCT_ID_FIELD],
+	)
+
+	created = 0
+	updated = 0
+	failed = 0
+
+	for item in items:
+		try:
+			result = _push_item(item, access_token, url, tax_id, currency_id)
+		except requests.exceptions.RequestException as e:
+			failed += 1
+			frappe.log_error(title="Shopware Product: Push Failed", message=f"Item: {item.name}\n{e}")
+			continue
+
+		if result == "created":
+			created += 1
+		else:
+			updated += 1
+
+	frappe.db.commit()
+
+	return {"created": created, "updated": updated, "failed": failed}
+
+
+def _get_fallback_tax_id(access_token: str, account) -> str:
+	"""Return any existing Shopware tax entity's id. #16 only needs *a* valid taxId
+	to satisfy Shopware's mandatory field on create - matching an ERPNext Item Tax
+	Template to a specific rate is #18's scope."""
+	response = requests.post(
+		build_url(account, TAX_SEARCH_ENDPOINT),
+		json={"limit": 1},
+		headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	data = response.json().get("data", [])
+	if not data:
+		raise ShopwareAuthError("No tax rate found in Shopware - cannot push products without one.")
+	return data[0]["id"]
+
+
+def _get_default_currency_id(access_token: str, account) -> str:
+	"""Return Shopware's system default currency id. `isSystemDefault` is a runtime
+	field and cannot be used as a search filter (Shopware returns
+	FRAMEWORK__RUNTIME_FIELD_IN_CRITERIA) - fetch all currencies and filter
+	client-side instead. Needed only to satisfy the mandatory `price` object on
+	create; the placeholder price itself carries no real amount - the real
+	price/currency mapping is #18's scope."""
+	response = requests.post(
+		build_url(account, CURRENCY_SEARCH_ENDPOINT),
+		json={"limit": 50},
+		headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	for currency in response.json().get("data", []):
+		if currency.get("isSystemDefault"):
+			return currency["id"]
+	raise ShopwareAuthError("No system default currency found in Shopware.")
+
+
+def _push_item(item, access_token: str, url: str, tax_id: str, currency_id: str) -> str:
+	"""Create or update a single simple Item as a Shopware product. Returns
+	"created" or "updated". Raises requests.exceptions.RequestException on failure -
+	the caller counts it and continues with the next item."""
+	headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+	existing_id = item.get(SHOPWARE_PRODUCT_ID_FIELD)
+
+	if existing_id:
+		response = requests.patch(
+			f"{url}/{existing_id}",
+			json={"name": item.item_name, "active": not item.disabled},
+			headers=headers,
+			timeout=REQUEST_TIMEOUT,
+		)
+		response.raise_for_status()
+		return "updated"
+
+	new_id = uuid.uuid4().hex
+	response = requests.post(
+		url,
+		json={
+			"id": new_id,
+			"productNumber": item.item_code,
+			"name": item.item_name,
+			"active": not item.disabled,
+			"taxId": tax_id,
+			"stock": 0,
+			"price": [{"currencyId": currency_id, "gross": 0, "net": 0, "linked": False}],
+		},
+		headers=headers,
+		timeout=REQUEST_TIMEOUT,
+	)
+	response.raise_for_status()
+	frappe.db.set_value("Item", item.name, SHOPWARE_PRODUCT_ID_FIELD, new_id, update_modified=False)
+	return "created"
 
 
 def _resolve_item_group(product: dict, category_to_item_group: dict) -> str:
