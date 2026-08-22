@@ -7,5 +7,8 @@ frappe.ui.form.on("Shopware Account", {
 		frm.add_custom_button(__("Test Connection"), () => {
 			frappe.call({ doc: frm.doc, method: "test_connection" });
 		});
+		frm.add_custom_button(__("Import Categories"), () => {
+			frappe.call({ doc: frm.doc, method: "import_categories" });
+		});
 	},
 });
