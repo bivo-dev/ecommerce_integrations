@@ -11,7 +11,10 @@ from ecommerce_integrations.shopware6.api.category import import_categories as _
 from ecommerce_integrations.shopware6.api.product import import_products as _import_products
 from ecommerce_integrations.shopware6.api.product import push_items as _push_items
 from ecommerce_integrations.shopware6.api.reconcile import reconcile_items as _reconcile_items
+from ecommerce_integrations.shopware6.api.translation import push_translations as _push_translations
 from ecommerce_integrations.shopware6.constants import (
+	META_DESCRIPTION_FIELD,
+	META_TITLE_FIELD,
 	SHOPWARE_CATEGORY_ID_FIELD,
 	SHOPWARE_PRODUCT_ID_FIELD,
 	SHOPWARE_VARIANT_ID_FIELD,
@@ -110,6 +113,27 @@ class ShopwareAccount(Document):
 			indicator="orange" if result["failed"] else "green",
 		)
 
+	@frappe.whitelist()
+	def push_translations(self) -> None:
+		"""Push name/description/meta_title/meta_description per storefront language for Items already pushed to Shopware."""
+		try:
+			result = _push_translations(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Push Failed"), indicator="red")
+			return
+
+		message = _("Pushed {0} translation(s). {1} item(s) not yet pushed to Shopware, skipped.").format(
+			result["pushed"], result["skipped_not_pushed"]
+		)
+		if result["failed"]:
+			message += " " + _("{0} translation(s) failed - see Error Log for details.").format(result["failed"])
+
+		frappe.msgprint(
+			message,
+			title=_("Push Complete"),
+			indicator="orange" if result["failed"] else "green",
+		)
+
 
 def setup_custom_fields() -> None:
 	"""Create the Shopware ID custom fields on Item Group and Item, if not already present."""
@@ -141,6 +165,18 @@ def setup_custom_fields() -> None:
 					insert_after=SHOPWARE_PRODUCT_ID_FIELD,
 					read_only=1,
 					print_hide=1,
+				),
+				dict(
+					fieldname=META_TITLE_FIELD,
+					label="Meta Title",
+					fieldtype="Data",
+					insert_after="description",
+				),
+				dict(
+					fieldname=META_DESCRIPTION_FIELD,
+					label="Meta Description",
+					fieldtype="Small Text",
+					insert_after=META_TITLE_FIELD,
 				),
 			],
 		}

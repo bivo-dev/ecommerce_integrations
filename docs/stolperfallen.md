@@ -32,3 +32,22 @@ Decisions für den fachlichen Kontext, in dem ein Punkt jeweils gefunden wurde.
   success — there is no way to read back the new product's id from the response; a
   client-generated UUID sent as `id` in the create payload is the only way to know
   it afterwards.
+
+- **`PATCH /api/product/{id}/translations/{languageId}` silently ignores the
+  `languageId` in the URL on write** — every call, regardless of which language id is
+  given, writes to the same (apparently default) translation slot instead of the
+  addressed one. PATCHing two different languages against the same product left only
+  one `product-translation` row afterward, containing the *second* call's content;
+  confirmed with a targeted retest (distinctive content PATCHed to the English
+  `languageId` turned up in the German row via `POST /api/search/product-translation`
+  filtered by `productId`). Discovered live while building #17
+  (`shopware6/api/translation.py`) — this is the endpoint named in the issue text
+  itself, so the bug wasn't caught by the doc check, only by a live round-trip test
+  with two distinct languages against the same product (a single-language spot-check
+  looks like success). **Working alternative**: `PATCH /api/product/{id}` (the main
+  product endpoint, no `/translations/{id}` sub-path) with a nested `translations`
+  object keyed by language UUID, all target languages in one call — matches the
+  official "Product Translator" app tutorial's shape (which uses locale codes rather
+  than UUIDs) and Marcel's fork's bulk `_action/sync` API (which does document UUID
+  keys as valid). Live-verified this produces one correct, distinct
+  `product-translation` row per language.
