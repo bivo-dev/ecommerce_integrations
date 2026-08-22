@@ -45,6 +45,45 @@ volumes (see `pwd.yml`). Re-running the steps in this doc reproduces it; a genui
 persistent setup would mean building a custom image with `apps.json` — out of scope
 here, tracked as a future decision, not part of issue #2/#3.
 
+### Pitfall discovered 2026-08-22: every Python container needs this, not just `backend`
+
+`pwd.yml` runs **five separate containers** from the same `frappe/erpnext` image, each
+with its own independent writable layer: `backend`, `scheduler`, `queue-short`,
+`queue-long`, `websocket`. `sites/` is a shared volume (so `sites/apps.txt` correctly
+lists `ecommerce_integrations` everywhere), but `apps/` and the Python venv
+(`env/lib/.../site-packages`) are **not** — they only exist in whichever container
+actually ran `bench get-app` / `pip install -e`.
+
+Symptom: after installing (or updating) the app only in `backend`, the other four
+containers crash-loop on every restart with:
+
+```
+ModuleNotFoundError: No module named 'ecommerce_integrations'
+```
+
+`scheduler` is the most visible victim (it restarts every minute trying to enqueue
+scheduled jobs), but `queue-short`/`queue-long`/`websocket` are silently broken too —
+background jobs and realtime updates just don't run, with no obvious error until you
+check `docker ps` restart counts or `docker logs`. `frontend` is unaffected (nginx,
+doesn't import Python app code).
+
+**Fix — repeat for all four worker containers whenever `apps/ecommerce_integrations`
+changes** (new files, or a `pyproject.toml` dependency change):
+
+```bash
+for c in erpnext-sync-scheduler-1 erpnext-sync-queue-short-1 \
+         erpnext-sync-queue-long-1 erpnext-sync-websocket-1; do
+  docker cp erpnext-sync-backend-1:/home/frappe/frappe-bench/apps/ecommerce_integrations - \
+    | docker cp - "$c":/home/frappe/frappe-bench/apps/
+  docker exec "$c" bash -c "cd /home/frappe/frappe-bench && env/bin/pip install -e apps/ecommerce_integrations"
+  docker restart "$c"
+done
+```
+
+Verify with `docker inspect <container> --format '{{.RestartCount}}'` staying at `0`
+after the restart, and `docker exec <container> env/bin/python -c "import
+ecommerce_integrations"` succeeding.
+
 ## The actual install — two errors along the way
 
 ### Attempt 1: `Error: No module named 'cgi'`
