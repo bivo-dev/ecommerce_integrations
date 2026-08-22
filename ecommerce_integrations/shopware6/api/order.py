@@ -14,6 +14,7 @@ from ecommerce_integrations.shopware6.constants import (
 	SHOPWARE_PRODUCT_ID_FIELD,
 	SHOPWARE_VARIANT_ID_FIELD,
 )
+from ecommerce_integrations.shopware6.customer import get_or_create_customer
 
 ORDER_SEARCH_ENDPOINT = "/api/search/order"
 PAGE_SIZE = 100
@@ -49,8 +50,11 @@ def import_orders(shopware_account: str) -> dict:
 	   None found -> skipped_no_storefront. Storefront resolution itself is #29's full
 	   scope, but a Sales Order needs `company` to exist at all, so the lookup on the
 	   already-complete `Shopware Storefront` DocType (#7) happens here too.
-	4. Customer: existing ERPNext `Customer` matched by e-mail. No match ->
-	   skipped_no_customer. Creating a *new* Customer is #28's scope, not built here.
+	4. Customer: resolved or created via `shopware6.customer.get_or_create_customer()`
+	   (#28) - matched by Shopware customer ID first, then e-mail against an
+	   existing ERPNext Customer, else created with a Billing/Shipping Address and
+	   Contact. `skipped_no_customer` only fires for the practically-impossible case
+	   of an order with neither a customer ID nor an e-mail.
 	5. Line items (`type == "product"` only) resolved via `shopware_variant_id`/
 	   `shopware_product_id` (#16/#19). Any unresolved item skips the whole order
 	   (no partial orders) -> skipped_item_not_found. A line item with more than one
@@ -136,8 +140,12 @@ def _fetch_recent_orders(access_token: str, url: str, shopware_account: str) -> 
 				"stateMachineState": {},
 				"lineItems": {},
 				"orderCustomer": {},
-				"billingAddress": {"associations": {"country": {}}},
-				"deliveries": {"associations": {"shippingOrderAddress": {"associations": {"country": {}}}}},
+				"billingAddress": {"associations": {"country": {}, "countryState": {}}},
+				"deliveries": {
+					"associations": {
+						"shippingOrderAddress": {"associations": {"country": {}, "countryState": {}}}
+					}
+				},
 				"currency": {},
 				"salesChannel": {},
 			},
@@ -172,7 +180,9 @@ def _create_sales_order(order_data: dict, shopware_account: str, account) -> str
 		raise _OrderSkip("skipped_cancelled", "Order is cancelled in Shopware.")
 
 	storefront = _resolve_storefront(order_data, shopware_account)
-	customer = _resolve_customer(order_data)
+	customer = get_or_create_customer(order_data, storefront)
+	if not customer:
+		raise _OrderSkip("skipped_no_customer", "Order has neither a Shopware customer ID nor an e-mail address.")
 
 	tax_status = order_data.get("taxStatus", "gross")
 	so = frappe.new_doc("Sales Order")
@@ -251,28 +261,6 @@ def _resolve_storefront(order_data: dict, shopware_account: str):
 			f"No active Shopware Storefront found for sales channel {sales_channel_id}.",
 		)
 	return frappe.get_doc("Shopware Storefront", storefront_name)
-
-
-def _resolve_customer(order_data: dict) -> str:
-	order_customer = order_data.get("orderCustomer") or {}
-	email = order_customer.get("email")
-	if not email:
-		raise _OrderSkip("skipped_no_customer", "Order has no customer e-mail address.")
-
-	customer = frappe.db.get_value(
-		"Contact Email", {"email_id": email}, "parent"
-	)
-	if customer:
-		customer_name = frappe.db.get_value(
-			"Dynamic Link", {"parent": customer, "parenttype": "Contact", "link_doctype": "Customer"}, "link_name"
-		)
-		if customer_name:
-			return customer_name
-
-	raise _OrderSkip(
-		"skipped_no_customer",
-		f"No existing ERPNext Customer found for e-mail {email}. Customer creation is #28's scope.",
-	)
 
 
 def _map_line_item(line_item: dict, warehouse: str, tax_status: str) -> dict:

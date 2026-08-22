@@ -17,6 +17,7 @@ from ecommerce_integrations.shopware6.api.reconcile import reconcile_items as _r
 from ecommerce_integrations.shopware6.api.stock import push_stock as _push_stock
 from ecommerce_integrations.shopware6.api.translation import push_translations as _push_translations
 from ecommerce_integrations.shopware6.constants import (
+	CUSTOMER_ID_FIELD,
 	META_DESCRIPTION_FIELD,
 	META_TITLE_FIELD,
 	SHOPWARE_CATEGORY_ID_FIELD,
@@ -332,6 +333,16 @@ def setup_custom_fields() -> None:
 					label="Shopware Order Status",
 					fieldtype="Data",
 					insert_after=SHOPWARE_ORDER_NUMBER_FIELD,
+					read_only=1,
+					print_hide=1,
+				),
+			],
+			"Customer": [
+				dict(
+					fieldname=CUSTOMER_ID_FIELD,
+					label="Shopware Customer ID",
+					fieldtype="Data",
+					insert_after="customer_name",
 					read_only=1,
 					print_hide=1,
 				),
