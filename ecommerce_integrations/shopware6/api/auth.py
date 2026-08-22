@@ -5,6 +5,7 @@ import requests
 
 CACHE_KEY_PREFIX = "shopware6_access_token"
 TOKEN_ENDPOINT = "/api/oauth/token"
+VERSION_ENDPOINT = "/api/_info/version"
 REQUEST_TIMEOUT = 30
 # Renew slightly before the token actually expires, so a request never races
 # the exact expiry boundary.
@@ -36,10 +37,35 @@ def get_access_token(shopware_account: str, force_renew: bool = False) -> str:
 	return access_token
 
 
+def get_version(shopware_account: str, force_renew: bool = False) -> str:
+	"""Return the Shopware version string, verifying the stored credentials."""
+	access_token = get_access_token(shopware_account, force_renew=force_renew)
+	account = frappe.get_doc("Shopware Account", shopware_account)
+	url = _build_url(account, VERSION_ENDPOINT)
+
+	try:
+		response = requests.get(
+			url, headers={"Authorization": f"Bearer {access_token}"}, timeout=REQUEST_TIMEOUT
+		)
+		response.raise_for_status()
+	except requests.exceptions.RequestException as e:
+		frappe.log_error(
+			title="Shopware Auth: Version Check Failed", message=f"Account: {shopware_account}\n{e}"
+		)
+		raise ShopwareAuthError(f"Could not fetch Shopware version from {url}: {e}") from e
+
+	return response.json().get("version", "unknown")
+
+
+def _build_url(account, endpoint: str) -> str:
+	"""Join the account's API base URL with an endpoint path."""
+	return account.api_url.rstrip("/") + endpoint
+
+
 def _fetch_token(shopware_account: str) -> tuple[str, int]:
 	"""Request a fresh access token via the client-credentials grant."""
 	account = frappe.get_doc("Shopware Account", shopware_account)
-	url = account.api_url.rstrip("/") + TOKEN_ENDPOINT
+	url = _build_url(account, TOKEN_ENDPOINT)
 
 	payload = {
 		"grant_type": "client_credentials",

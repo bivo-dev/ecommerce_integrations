@@ -1,8 +1,11 @@
 // Copyright (c) 2026, Frappe and contributors
 // For license information, please see license.txt
 
-// frappe.ui.form.on("Shopware Account", {
-// 	refresh(frm) {
-
-// 	},
-// });
+frappe.ui.form.on("Shopware Account", {
+	refresh(frm) {
+		if (frm.is_new()) return;
+		frm.add_custom_button(__("Test Connection"), () => {
+			frappe.call({ doc: frm.doc, method: "test_connection" });
+		});
+	},
+});
