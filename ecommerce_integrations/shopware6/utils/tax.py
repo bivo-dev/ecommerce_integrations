@@ -28,9 +28,14 @@ def determine_customer_tax_treatment(order_data: dict, storefront: str) -> dict:
     B2B detection matches Marcel's fork's existing signal
     (`_find_existing_customer_to_link()`): a non-empty `company` or `vatIds` on the
     order's customer snapshot. Reverse charge additionally requires a real VAT ID
-    (a bare company name isn't enough) and a delivery country that's both in the EU
-    and different from the storefront's own company's country - domestic B2B (same
-    country) is taxed normally via #23's Storefront+Rate->Account mapping, same as B2C.
+    (a bare company name isn't enough), the storefront's own company to be in the EU,
+    and a delivery country that's both in the EU and different from the storefront's
+    own company's country - domestic B2B (same country) is taxed normally via #23's
+    Storefront+Rate->Account mapping, same as B2C. The origin-country check (#26)
+    matters for any non-EU-origin storefront (e.g. a Swiss company selling to a German
+    business): reverse charge (Art. 138 MwStSystRL) only ever applies *between* two EU
+    member states, never from a third country - without this check a valid EU VAT ID
+    on the buyer's side alone would have incorrectly triggered it.
 
     Returns {"customer_type": "B2B"|"B2C", "reverse_charge": bool, "tax_template": str|None}.
     `tax_template` is only set when `reverse_charge` is True.
@@ -54,6 +59,8 @@ def determine_customer_tax_treatment(order_data: dict, storefront: str) -> dict:
     reverse_charge = bool(
         customer_type == "B2B"
         and vat_ids
+        and origin_country
+        and origin_country in EU_COUNTRY_CODES
         and destination_country
         and destination_country in EU_COUNTRY_CODES
         and destination_country != origin_country
