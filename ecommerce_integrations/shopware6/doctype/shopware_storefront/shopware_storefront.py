@@ -5,11 +5,51 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError
+from ecommerce_integrations.shopware6.api.sales_channel import list_sales_channel_domains
+
 
 class ShopwareStorefront(Document):
 	def validate(self) -> None:
 		self._validate_unique_country_per_account()
 		self._validate_unique_domain_languages()
+
+	@frappe.whitelist()
+	def fetch_sales_channel_id(self) -> None:
+		"""Match this storefront's domains against Shopware and fill sales_channel_id."""
+		own_domains = {_normalize_url(row.domain) for row in self.domains}
+
+		try:
+			domains = list_sales_channel_domains(self.shopware_account)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Fetch Failed"), indicator="red")
+			return
+
+		matching_channel_ids = {
+			d["salesChannelId"] for d in domains if _normalize_url(d.get("url", "")) in own_domains
+		}
+
+		if not matching_channel_ids:
+			frappe.msgprint(
+				_("No Shopware Sales Channel Domain matches any domain configured on this storefront."),
+				title=_("No Match Found"),
+				indicator="orange",
+			)
+		elif len(matching_channel_ids) > 1:
+			frappe.msgprint(
+				_("Multiple Sales Channels match this storefront's domains, please set the ID manually: {0}").format(
+					", ".join(matching_channel_ids)
+				),
+				title=_("Ambiguous Match"),
+				indicator="orange",
+			)
+		else:
+			self.sales_channel_id = matching_channel_ids.pop()
+			frappe.msgprint(
+				_("Matched Shopware Sales Channel ID: {0}").format(self.sales_channel_id),
+				title=_("Match Found"),
+				indicator="green",
+			)
 
 	def _validate_unique_country_per_account(self) -> None:
 		duplicate = frappe.db.exists(
@@ -33,3 +73,8 @@ class ShopwareStorefront(Document):
 			if row.language in seen_languages:
 				frappe.throw(_("Language {0} is assigned to more than one domain.").format(row.language))
 			seen_languages.add(row.language)
+
+
+def _normalize_url(url: str) -> str:
+	"""Lowercase and strip a trailing slash so URL comparisons ignore that noise."""
+	return url.strip().lower().rstrip("/")

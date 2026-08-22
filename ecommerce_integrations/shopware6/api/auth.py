@@ -41,7 +41,7 @@ def get_version(shopware_account: str, force_renew: bool = False) -> str:
 	"""Return the Shopware version string, verifying the stored credentials."""
 	access_token = get_access_token(shopware_account, force_renew=force_renew)
 	account = frappe.get_doc("Shopware Account", shopware_account)
-	url = _build_url(account, VERSION_ENDPOINT)
+	url = build_url(account, VERSION_ENDPOINT)
 
 	try:
 		response = requests.get(
@@ -57,7 +57,7 @@ def get_version(shopware_account: str, force_renew: bool = False) -> str:
 	return response.json().get("version", "unknown")
 
 
-def _build_url(account, endpoint: str) -> str:
+def build_url(account, endpoint: str) -> str:
 	"""Join the account's API base URL with an endpoint path."""
 	return account.api_url.rstrip("/") + endpoint
 
@@ -65,7 +65,7 @@ def _build_url(account, endpoint: str) -> str:
 def _fetch_token(shopware_account: str) -> tuple[str, int]:
 	"""Request a fresh access token via the client-credentials grant."""
 	account = frappe.get_doc("Shopware Account", shopware_account)
-	url = _build_url(account, TOKEN_ENDPOINT)
+	url = build_url(account, TOKEN_ENDPOINT)
 
 	payload = {
 		"grant_type": "client_credentials",

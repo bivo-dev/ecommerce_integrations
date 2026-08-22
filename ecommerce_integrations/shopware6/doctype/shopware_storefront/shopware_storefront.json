@@ -10,8 +10,11 @@
  "field_order": [
   "storefront_name",
   "shopware_account",
+  "sales_channel_id",
   "country",
   "currency",
+  "company",
+  "price_list",
   "domains",
   "is_active"
  ],
@@ -61,12 +64,33 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Active"
+  },
+  {
+   "fieldname": "sales_channel_id",
+   "fieldtype": "Data",
+   "label": "Shopware Sales Channel ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "price_list",
+   "fieldtype": "Link",
+   "label": "Price List",
+   "options": "Price List",
+   "reqd": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-22 09:13:28.548705",
+ "modified": "2026-08-22 10:55:24.276974",
  "modified_by": "Administrator",
  "module": "shopware6",
  "name": "Shopware Storefront",
