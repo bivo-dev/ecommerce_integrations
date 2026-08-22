@@ -75,7 +75,7 @@ All storefronts run on a **single Shopware 6 instance** (always latest version, 
 - **ZUGFeRD/XRechnung** — handled by `alyf-de/eu_einvoice`. Do not build this yourself.
 - **Multi-currency** — CHF price lists are managed separately in ERPNext. Do not mix EUR and CHF logic.
 - **Build the basis first** — the 30 tracked issues are ordered bottom-up (directory structure → DocTypes → auth → basic sync → tax/pricing/shipping). Do not skip ahead to tax mapping, shipping, or pricing before the foundational DocTypes and sync mechanics work end-to-end. See repo issues.
-- **Target platform: Frappe / ERPNext v16.** `shopware6-dach`'s `pyproject.toml` is currently still pinned to `>=15.0.0,<16.0.0` (inherited from upstream) — bumping this to `>=16.0.0,<17.0.0` is an open to-do, to be done as one of the first commits on `shopware6-dach`, not silently as part of unrelated work.
+- **Target platform: Frappe / ERPNext v16.** `pyproject.toml` is pinned to `>=16.0.0,<17.0.0` for both `frappe` and `erpnext` (matches Frappe's own `version-16` branch), bumped 2026-08-22 as the first isolated commit on `shopware6-dach`.
 
 ---
 
