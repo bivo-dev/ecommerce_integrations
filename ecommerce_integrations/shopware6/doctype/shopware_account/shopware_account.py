@@ -8,6 +8,7 @@ from frappe.model.document import Document
 
 from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError, get_version
 from ecommerce_integrations.shopware6.api.category import import_categories as _import_categories
+from ecommerce_integrations.shopware6.api.image import push_images as _push_images
 from ecommerce_integrations.shopware6.api.order import import_orders as _import_orders
 from ecommerce_integrations.shopware6.api.product import import_products as _import_products
 from ecommerce_integrations.shopware6.api.price import push_prices as _push_prices
@@ -21,6 +22,7 @@ from ecommerce_integrations.shopware6.constants import (
 	META_DESCRIPTION_FIELD,
 	META_TITLE_FIELD,
 	SHOPWARE_CATEGORY_ID_FIELD,
+	SHOPWARE_IMAGE_HASH_FIELD,
 	SHOPWARE_ORDER_ID_FIELD,
 	SHOPWARE_ORDER_NUMBER_FIELD,
 	SHOPWARE_ORDER_STATUS_FIELD,
@@ -251,6 +253,35 @@ class ShopwareAccount(Document):
 			indicator="orange" if result["failed"] else "green",
 		)
 
+	@frappe.whitelist()
+	def push_images(self) -> None:
+		"""Push Item.image (cover) plus any additional image File attachments as a
+		gallery for Items already pushed to Shopware. Delta-detection skips an item
+		whose combined image hash hasn't changed since the last successful push (#31)."""
+		try:
+			result = _push_images(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Push Failed"), indicator="red")
+			return
+
+		message = _(
+			"Pushed {0} item(s)' images. {1} item(s) not yet pushed to Shopware, {2} without any"
+			" image, {3} unchanged since last push - all skipped."
+		).format(
+			result["pushed"],
+			result["skipped_not_pushed"],
+			result["skipped_no_image"],
+			result["skipped_unchanged"],
+		)
+		if result["failed"]:
+			message += " " + _("{0} item(s) failed - see Error Log for details.").format(result["failed"])
+
+		frappe.msgprint(
+			message,
+			title=_("Push Complete"),
+			indicator="orange" if result["failed"] else "green",
+		)
+
 
 def setup_custom_fields() -> None:
 	"""Create the Shopware ID custom fields on Item Group and Item, if not already present."""
@@ -310,6 +341,15 @@ def setup_custom_fields() -> None:
 					insert_after=SHOPWARE_STOCK_SYNCED_QTY_FIELD,
 					read_only=1,
 					print_hide=1,
+				),
+				dict(
+					fieldname=SHOPWARE_IMAGE_HASH_FIELD,
+					label="Shopware Image Hash",
+					fieldtype="Data",
+					insert_after=SHOPWARE_STOCK_SYNCED_AT_FIELD,
+					read_only=1,
+					print_hide=1,
+					hidden=1,
 				),
 			],
 			"Sales Order": [
