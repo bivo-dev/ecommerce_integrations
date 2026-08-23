@@ -14,6 +14,7 @@ from ecommerce_integrations.shopware6.api.product import import_products as _imp
 from ecommerce_integrations.shopware6.api.price import push_prices as _push_prices
 from ecommerce_integrations.shopware6.api.product import push_items as _push_items
 from ecommerce_integrations.shopware6.api.product import push_variants as _push_variants
+from ecommerce_integrations.shopware6.api.product_data import push_product_data as _push_product_data
 from ecommerce_integrations.shopware6.api.reconcile import reconcile_items as _reconcile_items
 from ecommerce_integrations.shopware6.api.stock import push_stock as _push_stock
 from ecommerce_integrations.shopware6.api.translation import push_translations as _push_translations
@@ -272,6 +273,35 @@ class ShopwareAccount(Document):
 			result["skipped_not_pushed"],
 			result["skipped_no_image"],
 			result["skipped_unchanged"],
+		)
+		if result["failed"]:
+			message += " " + _("{0} item(s) failed - see Error Log for details.").format(result["failed"])
+
+		frappe.msgprint(
+			message,
+			title=_("Push Complete"),
+			indicator="orange" if result["failed"] else "green",
+		)
+
+	@frappe.whitelist()
+	def push_product_data(self) -> None:
+		"""Push EAN, brand (as Shopware manufacturer), customs tariff number and
+		weight for Items already pushed to Shopware. No delta-detection - always a
+		full push of whichever of the four fields the Item currently has (#36)."""
+		try:
+			result = _push_product_data(self.name)
+		except ShopwareAuthError as e:
+			frappe.msgprint(str(e), title=_("Push Failed"), indicator="red")
+			return
+
+		message = _(
+			"Pushed data for {0} item(s). {1} item(s) not yet pushed to Shopware, {2} without any"
+			" of the four fields, {3} with a weight but no mappable weight UOM - all skipped."
+		).format(
+			result["pushed"],
+			result["skipped_not_pushed"],
+			result["skipped_no_data"],
+			result["skipped_no_weight_uom"],
 		)
 		if result["failed"]:
 			message += " " + _("{0} item(s) failed - see Error Log for details.").format(result["failed"])
