@@ -1,0 +1,179 @@
+# ci.yml - ecommerce_integrations - START
+name: CI
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+    branches: [shopware6-dach]
+
+jobs:
+  # ----------------------------------------------------------------------------
+  # Gate: Lint - Ruff (config from pyproject.toml), only for our own module
+  # ecommerce_integrations/shopware6. The upstream modules (shopify, unicommerce,
+  # amazon, ...) stay untouched so that syncing with frappe/ecommerce_integrations
+  # produces no conflicts. Also checks the syntax of JSON, TOML and YAML.
+  # ----------------------------------------------------------------------------
+  lint:
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.14
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUFF_VERSION: 0.14.10
+    steps:
+      - name: Checkout (ohne externe Action)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          URL="${GITHUB_SERVER_URL/:\/\//://token:${GITHUB_TOKEN}@}"
+          git init -q .
+          git remote add origin "${URL}/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+
+      - name: Ruff installieren
+        run: |
+          pip install --quiet --disable-pip-version-check --root-user-action=ignore \
+            "ruff==${RUFF_VERSION}"
+
+      - name: Ruff Linter
+        if: ${{ !cancelled() }}
+        run: ruff check ecommerce_integrations/shopware6
+
+      - name: Ruff Formatter
+        if: ${{ !cancelled() }}
+        run: ruff format --check ecommerce_integrations/shopware6
+
+      - name: Syntax von JSON, TOML und YAML
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sys, tomllib
+          fehler = 0
+          dateien = [pathlib.Path("pyproject.toml")]
+          dateien += pathlib.Path("ecommerce_integrations/shopware6").rglob("*.json")
+          for datei in dateien:
+              try:
+                  text = datei.read_text(encoding="utf-8")
+                  if datei.suffix == ".json":
+                      json.loads(text)
+                  else:
+                      tomllib.loads(text)
+              except Exception as exc:
+                  print(f"{datei}: {exc}")
+                  fehler = 1
+          sys.exit(fehler)
+          PY
+          pip install --quiet --disable-pip-version-check --root-user-action=ignore "yamllint==1.38.0"
+          yamllint -d "{extends: relaxed, rules: {line-length: disable}}" .forgejo
+
+  # ----------------------------------------------------------------------------
+  # Gate: Abhaengigkeiten - bekannte Schwachstellen (pip-audit) fuer pyproject.toml.
+  # frappe und erpnext kommen vom Bench und stehen nicht in den dependencies.
+  # ----------------------------------------------------------------------------
+  abhaengigkeiten:
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.14
+    defaults:
+      run:
+        shell: bash
+    env:
+      PIP_AUDIT_VERSION: 2.10.1
+    steps:
+      - name: Checkout (ohne externe Action)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          URL="${GITHUB_SERVER_URL/:\/\//://token:${GITHUB_TOKEN}@}"
+          git init -q .
+          git remote add origin "${URL}/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+
+      - name: pip-audit installieren
+        run: |
+          pip install --quiet --disable-pip-version-check --root-user-action=ignore \
+            "pip-audit==${PIP_AUDIT_VERSION}"
+
+      - name: Abhaengigkeiten (pyproject.toml)
+        run: pip-audit --progress-spinner off .
+
+  # ----------------------------------------------------------------------------
+  # Gate: Sicherheit - Secrets (Gitleaks), Fehlkonfiguration (Trivy) und
+  # Code-Muster (Semgrep). Binaerdateien mit fest eingetragener SHA256-Pruefsumme.
+  # Jeder Scan laeuft, auch wenn ein vorheriger rot war.
+  # ----------------------------------------------------------------------------
+  sicherheit:
+    runs-on: ubuntu-latest
+    # A hanging install must not block the only runner for hours.
+    timeout-minutes: 20
+    container:
+      image: python:3.13@sha256:138ea0589fbe6c86a54ec0734b1183d2955f0531285254ea962feb0f1d4d920d
+    defaults:
+      run:
+        shell: bash
+    env:
+      SEMGREP_VERSION: 1.182.0
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      TRIVY_VERSION: 0.76.2
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+    steps:
+      - name: Checkout mit voller Historie (ohne externe Action)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Ohne --depth: Gitleaks soll die komplette Historie pruefen
+          URL="${GITHUB_SERVER_URL/:\/\//://token:${GITHUB_TOKEN}@}"
+          git init -q .
+          git remote add origin "${URL}/${GITHUB_REPOSITORY}.git"
+          git fetch -q origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --oneline
+
+      - name: Werkzeuge installieren
+        run: |
+          # Without fixed dependencies pip can spend many minutes resolving them.
+          pip install --quiet --disable-pip-version-check --root-user-action=ignore \
+            -c .forgejo/semgrep-constraints.txt "semgrep==${SEMGREP_VERSION}"
+          BIN="${RUNNER_TEMP:-/tmp}/bin"
+          mkdir -p "${BIN}"
+          cd "${BIN}"
+          curl -fsSL --connect-timeout 10 --max-time 180 --retry 3 -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          curl -fsSL --connect-timeout 10 --max-time 180 --retry 3 -o trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          tar -xzf trivy.tar.gz trivy
+          rm -f ./*.tar.gz
+          echo "${BIN}" >> "${GITHUB_PATH}"
+
+      - name: Secrets in der Git-Historie (Gitleaks)
+        if: ${{ !cancelled() }}
+        run: gitleaks git --redact --no-banner --verbose .
+
+      - name: Schwachstellen, Fehlkonfiguration, Secrets (Trivy)
+        if: ${{ !cancelled() }}
+        env:
+          # ghcr.io denies the anonymous DB download from the runner and Trivy does not
+          # fall back on DENIED, so Aqua's official mirror goes first
+          TRIVY_DB_REPOSITORY: mirror.gcr.io/aquasec/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
+        run: |
+          trivy fs --quiet --scanners vuln,misconfig,secret --severity HIGH,CRITICAL \
+            --exit-code 1 --skip-dirs .git .
+
+      - name: Code-Muster (Semgrep)
+        if: ${{ !cancelled() }}
+        run: |
+          semgrep scan --metrics off --error \
+            --config p/python --config p/dockerfile --config p/security-audit .
+# ci.yml - ecommerce_integrations - ENDE

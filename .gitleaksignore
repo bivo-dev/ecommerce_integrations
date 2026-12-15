@@ -1,0 +1,44 @@
+# Gitleaks: known false positives in the history inherited from frappe/ecommerce_integrations.
+# Every entry is an exact fingerprint (commit:file:rule:line), no rule or directory is disabled.
+# None of these commits was made in this fork; all come from upstream (Frappe and contributors).
+# New findings in this fork's own commits still fail the pipeline.
+
+# ecommerce_integrations/amazon_sp_api/doctype/amazon_sp_api_settings/amazon_sp_api_settings.json: DocType definition: the matched text is a field NAME (e.g. api_key, client_secret) next to a layout field, not a value
+0a32750c504a3d8de397ddd5c974ca3cb457dddc:ecommerce_integrations/amazon_sp_api/doctype/amazon_sp_api_settings/amazon_sp_api_settings.json:generic-api-key:10
+0a32750c504a3d8de397ddd5c974ca3cb457dddc:ecommerce_integrations/amazon_sp_api/doctype/amazon_sp_api_settings/amazon_sp_api_settings.json:generic-api-key:13
+5b0afe9db08e2f9de6b1e2083e4f4f7f8fcd3279:ecommerce_integrations/amazon_sp_api/doctype/amazon_sp_api_settings/amazon_sp_api_settings.json:generic-api-key:13
+
+# ecommerce_integrations/shopify/doctype/shopify_setting/shopify_setting.json: DocType definition: the matched text is a field NAME (e.g. api_key, client_secret) next to a layout field, not a value
+f979eb3dd9e74c722ed0fb7ea3c85a776c662149:ecommerce_integrations/shopify/doctype/shopify_setting/shopify_setting.json:generic-api-key:12
+f979eb3dd9e74c722ed0fb7ea3c85a776c662149:ecommerce_integrations/shopify/doctype/shopify_setting/shopify_setting.json:generic-api-key:16
+
+# ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py: test fixture or test code of the upstream integration with a dummy value, no real credential
+214a3fed09f57828a8efef299c23f1c6dd367a4a:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:27
+214a3fed09f57828a8efef299c23f1c6dd367a4a:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:28
+214a3fed09f57828a8efef299c23f1c6dd367a4a:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:58
+214a3fed09f57828a8efef299c23f1c6dd367a4a:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:59
+d5a574b1fd91eb4e45c210f8020220f0bb79c227:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:37
+d5a574b1fd91eb4e45c210f8020220f0bb79c227:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:38
+d5a574b1fd91eb4e45c210f8020220f0bb79c227:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:68
+d5a574b1fd91eb4e45c210f8020220f0bb79c227:ecommerce_integrations/unicommerce/doctype/unicommerce_settings/test_unicommerce_settings.py:generic-api-key:69
+
+# ecommerce_integrations/unicommerce/tests/fixtures/authentication.json: test fixture or test code of the upstream integration with a dummy value, no real credential
+214a3fed09f57828a8efef299c23f1c6dd367a4a:ecommerce_integrations/unicommerce/tests/fixtures/authentication.json:generic-api-key:2
+214a3fed09f57828a8efef299c23f1c6dd367a4a:ecommerce_integrations/unicommerce/tests/fixtures/authentication.json:generic-api-key:4
+
+# ecommerce_integrations/woocommerce/doctype/woocommerce_setting/test_woocommerce_setting.py: test fixture or test code of the upstream integration with a dummy value, no real credential
+7e5bf697215dd10d9d7fc04cc7a93c2df53d3cd7:ecommerce_integrations/woocommerce/doctype/woocommerce_setting/test_woocommerce_setting.py:generic-api-key:20
+7e5bf697215dd10d9d7fc04cc7a93c2df53d3cd7:ecommerce_integrations/woocommerce/doctype/woocommerce_setting/test_woocommerce_setting.py:generic-api-key:21
+
+# ecommerce_integrations/woocommerce/doctype/woocommerce_setting/woocommerce_setting.json: DocType definition: the matched text is a field NAME (e.g. api_key, client_secret) next to a layout field, not a value
+3bab532d7f48d96dc90776b357fbae2f235877a5:ecommerce_integrations/woocommerce/doctype/woocommerce_setting/woocommerce_setting.json:generic-api-key:12
+
+# ecommerce_integrations/woocommerce/tests/test_order.json: test fixture or test code of the upstream integration with a dummy value, no real credential
+825278bd1366e4e7ad794c68494a17b41b69f7c8:ecommerce_integrations/woocommerce/tests/test_order.json:generic-api-key:18
+
+# ecommerce_integrations/woocommerce/tests/test_woocommerce_connection.py: test fixture or test code of the upstream integration with a dummy value, no real credential
+62d9876425fb3976a2ee43a204aa85b0346b812f:ecommerce_integrations/woocommerce/tests/test_woocommerce_connection.py:generic-api-key:23
+62d9876425fb3976a2ee43a204aa85b0346b812f:ecommerce_integrations/woocommerce/tests/test_woocommerce_connection.py:generic-api-key:24
+
+# ecommerce_integrations/zenoti/doctype/zenoti_settings/zenoti_settings.json: DocType definition: the matched text is a field NAME (e.g. api_key, client_secret) next to a layout field, not a value
+5672fea6596a1c164eb476d441bbb755f3e82757:ecommerce_integrations/zenoti/doctype/zenoti_settings/zenoti_settings.json:generic-api-key:12
