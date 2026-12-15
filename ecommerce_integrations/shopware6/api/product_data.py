@@ -17,8 +17,9 @@ translation.py/price.py.
 
 import uuid
 
-import frappe
 import requests
+
+import frappe
 
 from ecommerce_integrations.shopware6.api.auth import REQUEST_TIMEOUT, build_url, get_access_token
 from ecommerce_integrations.shopware6.constants import SHOPWARE_PRODUCT_ID_FIELD, SHOPWARE_VARIANT_ID_FIELD

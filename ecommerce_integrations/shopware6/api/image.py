@@ -18,8 +18,9 @@ import hashlib
 import mimetypes
 import uuid
 
-import frappe
 import requests
+
+import frappe
 
 from ecommerce_integrations.shopware6.api.auth import REQUEST_TIMEOUT, build_url, get_access_token
 from ecommerce_integrations.shopware6.constants import (
@@ -55,9 +56,7 @@ def get_item_images(item) -> list[dict]:
 	seen_hashes: set[str] = set()
 
 	if item.image:
-		main = frappe.db.get_value(
-			"File", {"file_url": item.image}, ["name", "content_hash"], as_dict=True
-		)
+		main = frappe.db.get_value("File", {"file_url": item.image}, ["name", "content_hash"], as_dict=True)
 		if main:
 			images.append({"file_doc": main.name, "external_url": None, "content_hash": main.content_hash})
 			if main.content_hash:
@@ -80,7 +79,9 @@ def get_item_images(item) -> list[dict]:
 			continue
 		if attachment.content_hash:
 			seen_hashes.add(attachment.content_hash)
-		images.append({"file_doc": attachment.name, "external_url": None, "content_hash": attachment.content_hash})
+		images.append(
+			{"file_doc": attachment.name, "external_url": None, "content_hash": attachment.content_hash}
+		)
 
 	return images
 
@@ -142,6 +143,9 @@ def push_images(shopware_account: str) -> dict:
 			counts["skipped_no_image"] += 1
 			continue
 
+		# MD5 is only a change fingerprint for the image list (skip the push when nothing
+		# changed), never used for security. The stored value must stay stable across runs.
+		# nosemgrep: python.lang.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5
 		combined_hash = hashlib.md5(
 			"|".join(img["content_hash"] or img["external_url"] or img["file_doc"] for img in images).encode()
 		).hexdigest()
@@ -156,14 +160,18 @@ def push_images(shopware_account: str) -> dict:
 			frappe.log_error(title="Shopware Images: Push Failed", message=f"Item: {item.name}\n{e}")
 			continue
 
-		frappe.db.set_value("Item", item.name, SHOPWARE_IMAGE_HASH_FIELD, combined_hash, update_modified=False)
+		frappe.db.set_value(
+			"Item", item.name, SHOPWARE_IMAGE_HASH_FIELD, combined_hash, update_modified=False
+		)
 		counts["pushed"] += 1
 
 	frappe.db.commit()
 	return counts
 
 
-def _replace_product_images(images: list[dict], product_id: str, account, access_token: str, headers: dict) -> None:
+def _replace_product_images(
+	images: list[dict], product_id: str, account, access_token: str, headers: dict
+) -> None:
 	"""Delete this product's existing media associations, then upload and attach the
 	given images fresh, in order, with position 0 as the cover."""
 	search_response = requests.post(

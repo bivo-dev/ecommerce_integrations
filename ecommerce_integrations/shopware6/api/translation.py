@@ -1,7 +1,8 @@
 """Push Item name/description/meta fields to Shopware per storefront language."""
 
-import frappe
 import requests
+
+import frappe
 
 from ecommerce_integrations.shopware6.api.auth import REQUEST_TIMEOUT, build_url, get_access_token
 from ecommerce_integrations.shopware6.constants import (
@@ -98,7 +99,9 @@ def _collect_language_ids(shopware_account: str) -> set[str]:
 	return language_ids
 
 
-def _push_item_translations(item, product_id: str, language_ids: set[str], access_token: str, url: str) -> None:
+def _push_item_translations(
+	item, product_id: str, language_ids: set[str], access_token: str, url: str
+) -> None:
 	"""PATCH this item's name/description/meta fields into every given Shopware
 	product translation in a single request. Empty/unset ERPNext values are omitted
 	rather than overwriting an existing translation with a blank."""

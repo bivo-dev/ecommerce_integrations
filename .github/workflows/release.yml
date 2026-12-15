@@ -1,29 +1,40 @@
-name: Generate Semantic Release
-on:
+# Second check stage: runs on GitHub only for release tags, to save Actions minutes.
+# Replaces the upstream workflows of frappe/ecommerce_integrations on this branch.
+# Everyday CI runs on Forgejo (.forgejo/workflows/).
+
+name: Release-Checks
+
+
+"on":
   push:
-    branches:
-      - main
+    tags:
+      - 'v[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9]+'
+
+permissions:
+  contents: read
+
 jobs:
-  release:
-    name: Release
+  codeql:
+    # CodeQL is only free for public repositories. While this one is private the job is skipped,
+    # so it neither fails nor uses paid features.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
-          fetch-depth: 0
-      - name: Setup Node.js v14
-        uses: actions/setup-node@v6
-        with:
-          node-version: 20
-      - name: Setup dependencies
-        run: |
-          npm install @semantic-release/git @semantic-release/exec --no-save
-      - name: Create Release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GIT_AUTHOR_NAME: "Frappe PR Bot"
-          GIT_AUTHOR_EMAIL: "developers@frappe.io"
-          GIT_COMMITTER_NAME: "Frappe PR Bot"
-          GIT_COMMITTER_EMAIL: "developers@frappe.io"
-        run: npx semantic-release
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3

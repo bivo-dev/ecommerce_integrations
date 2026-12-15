@@ -1,7 +1,8 @@
 """Import Shopware 6 categories as ERPNext Item Groups."""
 
-import frappe
 import requests
+
+import frappe
 from frappe.utils.nestedset import rebuild_tree
 
 from ecommerce_integrations.shopware6.api.auth import (
@@ -37,7 +38,9 @@ def list_categories(shopware_account: str) -> list[dict]:
 			)
 			response.raise_for_status()
 		except requests.exceptions.RequestException as e:
-			frappe.log_error(title="Shopware Category: Fetch Failed", message=f"Account: {shopware_account}\n{e}")
+			frappe.log_error(
+				title="Shopware Category: Fetch Failed", message=f"Account: {shopware_account}\n{e}"
+			)
 			raise ShopwareAuthError(f"Could not fetch categories from Shopware: {e}") from e
 
 		page_data = response.json().get("data", [])
@@ -69,9 +72,7 @@ def import_categories(shopware_account: str) -> dict:
 		node = by_id[category_id]
 		is_group = 1 if children_of.get(category_id) else 0
 
-		existing_name = frappe.db.get_value(
-			"Item Group", {SHOPWARE_CATEGORY_ID_FIELD: category_id}, "name"
-		)
+		existing_name = frappe.db.get_value("Item Group", {SHOPWARE_CATEGORY_ID_FIELD: category_id}, "name")
 		if existing_name:
 			skipped += 1
 		else:

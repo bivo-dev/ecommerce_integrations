@@ -24,4 +24,6 @@ def sync_orders_hourly() -> None:
 		try:
 			import_orders(account)
 		except ShopwareAuthError as e:
-			frappe.log_error(title="Shopware Order: Scheduled Sync Failed", message=f"Account: {account}\n{e}")
+			frappe.log_error(
+				title="Shopware Order: Scheduled Sync Failed", message=f"Account: {account}\n{e}"
+			)

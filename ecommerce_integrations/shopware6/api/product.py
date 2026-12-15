@@ -2,8 +2,9 @@
 
 import uuid
 
-import frappe
 import requests
+
+import frappe
 
 from ecommerce_integrations.shopware6.api.auth import (
 	REQUEST_TIMEOUT,
@@ -61,7 +62,9 @@ def list_products(shopware_account: str) -> list[dict]:
 			)
 			response.raise_for_status()
 		except requests.exceptions.RequestException as e:
-			frappe.log_error(title="Shopware Product: Fetch Failed", message=f"Account: {shopware_account}\n{e}")
+			frappe.log_error(
+				title="Shopware Product: Fetch Failed", message=f"Account: {shopware_account}\n{e}"
+			)
 			raise ShopwareAuthError(f"Could not fetch products from Shopware: {e}") from e
 
 		page_data = response.json().get("data", [])
@@ -85,7 +88,9 @@ def import_products(shopware_account: str) -> dict:
 	category_to_item_group = {
 		row.shopware_category_id: row.name
 		for row in frappe.get_all(
-			"Item Group", filters={SHOPWARE_CATEGORY_ID_FIELD: ["is", "set"]}, fields=["name", SHOPWARE_CATEGORY_ID_FIELD]
+			"Item Group",
+			filters={SHOPWARE_CATEGORY_ID_FIELD: ["is", "set"]},
+			fields=["name", SHOPWARE_CATEGORY_ID_FIELD],
 		)
 	}
 
@@ -320,7 +325,13 @@ def push_variants(shopware_account: str) -> dict:
 		fields=["name", "item_code", "item_name", "disabled", SHOPWARE_PRODUCT_ID_FIELD],
 	)
 
-	counts = {"templates_created": 0, "templates_updated": 0, "variants_created": 0, "variants_updated": 0, "failed": 0}
+	counts = {
+		"templates_created": 0,
+		"templates_updated": 0,
+		"variants_created": 0,
+		"variants_updated": 0,
+		"failed": 0,
+	}
 	property_group_ids: dict[str, str] = {}
 	property_option_ids: dict[tuple[str, str], str] = {}
 
@@ -343,7 +354,9 @@ def push_variants(shopware_account: str) -> dict:
 			continue
 
 		try:
-			result = _push_template(template, list(all_option_ids), access_token, account, url, tax_id, currency_id)
+			result = _push_template(
+				template, list(all_option_ids), access_token, account, url, tax_id, currency_id
+			)
 		except requests.exceptions.RequestException as e:
 			counts["failed"] += 1
 			frappe.log_error(title="Shopware Variant: Push Failed", message=f"Template: {template.name}\n{e}")
@@ -355,7 +368,13 @@ def push_variants(shopware_account: str) -> dict:
 		for variant in variants:
 			try:
 				result = _push_variant(
-					variant, parent_id, option_ids_by_variant[variant.name], access_token, url, tax_id, currency_id
+					variant,
+					parent_id,
+					option_ids_by_variant[variant.name],
+					access_token,
+					url,
+					tax_id,
+					currency_id,
 				)
 			except requests.exceptions.RequestException as e:
 				counts["failed"] += 1
@@ -383,14 +402,18 @@ def _resolve_variant_options(
 
 	for variant in variants:
 		rows = frappe.get_all(
-			"Item Variant Attribute", filters={"parent": variant.name}, fields=["attribute", "attribute_value"]
+			"Item Variant Attribute",
+			filters={"parent": variant.name},
+			fields=["attribute", "attribute_value"],
 		)
 		variant_option_ids = []
 		for row in rows:
 			if not row.attribute_value:
 				continue
 			group_id = _ensure_property_group(row.attribute, access_token, account, property_group_ids)
-			option_id = _ensure_property_option(group_id, row.attribute_value, access_token, account, property_option_ids)
+			option_id = _ensure_property_option(
+				group_id, row.attribute_value, access_token, account, property_option_ids
+			)
 			variant_option_ids.append(option_id)
 			all_option_ids.add(option_id)
 		option_ids_by_variant[variant.name] = variant_option_ids
@@ -566,7 +589,12 @@ def _push_variant(
 	if existing_id:
 		response = requests.patch(
 			f"{url}/{existing_id}",
-			json={"name": item.item_name, "active": not item.disabled, "parentId": parent_id, "options": options},
+			json={
+				"name": item.item_name,
+				"active": not item.disabled,
+				"parentId": parent_id,
+				"options": options,
+			},
 			headers=headers,
 			timeout=REQUEST_TIMEOUT,
 		)
@@ -675,7 +703,8 @@ def _ensure_item_attribute(group_name: str, values: list[str]) -> None:
 	for value in values:
 		if value.lower() not in existing:
 			item_attribute.append(
-				"item_attribute_values", {"attribute_value": value, "abbr": _generate_abbr(value, existing_abbrs)}
+				"item_attribute_values",
+				{"attribute_value": value, "abbr": _generate_abbr(value, existing_abbrs)},
 			)
 			existing.add(value.lower())
 			added = True
