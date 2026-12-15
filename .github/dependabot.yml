@@ -1,0 +1,15 @@
+# The Forgejo push mirror deletes branches that only exist on GitHub, including Dependabot's.
+# Its pull requests are therefore hints only. Apply updates on Forgejo.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
