@@ -10,8 +10,8 @@ from ecommerce_integrations.shopware6.api.auth import ShopwareAuthError, get_ver
 from ecommerce_integrations.shopware6.api.category import import_categories as _import_categories
 from ecommerce_integrations.shopware6.api.image import push_images as _push_images
 from ecommerce_integrations.shopware6.api.order import import_orders as _import_orders
-from ecommerce_integrations.shopware6.api.product import import_products as _import_products
 from ecommerce_integrations.shopware6.api.price import push_prices as _push_prices
+from ecommerce_integrations.shopware6.api.product import import_products as _import_products
 from ecommerce_integrations.shopware6.api.product import push_items as _push_items
 from ecommerce_integrations.shopware6.api.product import push_variants as _push_variants
 from ecommerce_integrations.shopware6.api.product_data import push_product_data as _push_product_data
@@ -169,7 +169,9 @@ class ShopwareAccount(Document):
 			result["pushed"], result["skipped_not_pushed"]
 		)
 		if result["failed"]:
-			message += " " + _("{0} translation(s) failed - see Error Log for details.").format(result["failed"])
+			message += " " + _("{0} translation(s) failed - see Error Log for details.").format(
+				result["failed"]
+			)
 
 		frappe.msgprint(
 			message,

@@ -25,4 +25,6 @@ def sync_stock_hourly() -> None:
 		try:
 			push_stock(account, full_sync=False)
 		except ShopwareAuthError as e:
-			frappe.log_error(title="Shopware Stock: Scheduled Sync Failed", message=f"Account: {account}\n{e}")
+			frappe.log_error(
+				title="Shopware Stock: Scheduled Sync Failed", message=f"Account: {account}\n{e}"
+			)

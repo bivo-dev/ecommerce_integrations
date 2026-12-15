@@ -2,11 +2,17 @@
 
 from typing import Any
 
-import frappe
 import requests
+
+import frappe
 from frappe.utils import add_days, flt, get_datetime, getdate, nowdate
 
-from ecommerce_integrations.shopware6.api.auth import REQUEST_TIMEOUT, ShopwareAuthError, build_url, get_access_token
+from ecommerce_integrations.shopware6.api.auth import (
+	REQUEST_TIMEOUT,
+	ShopwareAuthError,
+	build_url,
+	get_access_token,
+)
 from ecommerce_integrations.shopware6.constants import (
 	SHOPWARE_ORDER_ID_FIELD,
 	SHOPWARE_ORDER_NUMBER_FIELD,
@@ -142,7 +148,11 @@ def _fetch_recent_orders(access_token: str, url: str, shopware_account: str) -> 
 			"page": page,
 			"limit": PAGE_SIZE,
 			"filter": [
-				{"type": "range", "field": "orderDateTime", "parameters": {"gte": f"{from_date}T00:00:00.000Z"}}
+				{
+					"type": "range",
+					"field": "orderDateTime",
+					"parameters": {"gte": f"{from_date}T00:00:00.000Z"},
+				}
 			],
 			"associations": {
 				"stateMachineState": {},
@@ -167,7 +177,9 @@ def _fetch_recent_orders(access_token: str, url: str, shopware_account: str) -> 
 			)
 			response.raise_for_status()
 		except requests.exceptions.RequestException as e:
-			frappe.log_error(title="Shopware Order: Fetch Failed", message=f"Account: {shopware_account}\n{e}")
+			frappe.log_error(
+				title="Shopware Order: Fetch Failed", message=f"Account: {shopware_account}\n{e}"
+			)
 			raise ShopwareAuthError(f"Could not fetch orders from Shopware: {e}") from e
 
 		page_data = response.json().get("data", [])
@@ -190,14 +202,18 @@ def _create_sales_order(order_data: dict, shopware_account: str, account) -> str
 	storefront = _resolve_storefront(order_data, shopware_account)
 	customer = get_or_create_customer(order_data, storefront)
 	if not customer:
-		raise _OrderSkip("skipped_no_customer", "Order has neither a Shopware customer ID nor an e-mail address.")
+		raise _OrderSkip(
+			"skipped_no_customer", "Order has neither a Shopware customer ID nor an e-mail address."
+		)
 
 	tax_status = order_data.get("taxStatus", "gross")
 	so = frappe.new_doc("Sales Order")
 	so.customer = customer
 	so.company = storefront.company
 	so.selling_price_list = storefront.price_list
-	order_date = get_datetime(order_data.get("orderDateTime")) if order_data.get("orderDateTime") else nowdate()
+	order_date = (
+		get_datetime(order_data.get("orderDateTime")) if order_data.get("orderDateTime") else nowdate()
+	)
 	so.transaction_date = getdate(order_date)
 	so.delivery_date = getdate(order_date)
 	so.currency = (order_data.get("currency") or {}).get("isoCode") or storefront.currency
@@ -283,7 +299,9 @@ def _apply_taxes(so, order_data: dict, storefront) -> None:
 
 		tax_rate = flt(entry.get("taxRate"))
 		account_head = frappe.db.get_value(
-			"Shopware Tax Mapping", {"shopware_storefront": storefront.name, "tax_rate": tax_rate}, "tax_account"
+			"Shopware Tax Mapping",
+			{"shopware_storefront": storefront.name, "tax_rate": tax_rate},
+			"tax_account",
 		)
 		if not account_head:
 			raise _OrderSkip(
@@ -342,9 +360,9 @@ def _resolve_storefront(order_data: dict, shopware_account: str):
 
 def _map_line_item(line_item: dict, warehouse: str, tax_status: str) -> dict:
 	item_id = line_item.get("referencedId")
-	item_code = frappe.db.get_value("Item", {SHOPWARE_VARIANT_ID_FIELD: item_id}, "item_code") or frappe.db.get_value(
-		"Item", {SHOPWARE_PRODUCT_ID_FIELD: item_id}, "item_code"
-	)
+	item_code = frappe.db.get_value(
+		"Item", {SHOPWARE_VARIANT_ID_FIELD: item_id}, "item_code"
+	) or frappe.db.get_value("Item", {SHOPWARE_PRODUCT_ID_FIELD: item_id}, "item_code")
 	if not item_code:
 		raise _OrderSkip(
 			"skipped_item_not_found",

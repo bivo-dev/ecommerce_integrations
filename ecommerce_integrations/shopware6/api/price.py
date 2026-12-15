@@ -1,7 +1,8 @@
 """Push Item prices and tax rate to Shopware per storefront currency."""
 
-import frappe
 import requests
+
+import frappe
 
 from ecommerce_integrations.shopware6.api.auth import REQUEST_TIMEOUT, build_url, get_access_token
 from ecommerce_integrations.shopware6.constants import SHOPWARE_PRODUCT_ID_FIELD, SHOPWARE_VARIANT_ID_FIELD
@@ -46,7 +47,13 @@ def push_prices(shopware_account: str) -> dict:
 		fields=["name", "price_list", "currency"],
 	)
 
-	counts = {"pushed": 0, "skipped_not_pushed": 0, "skipped_no_price": 0, "skipped_no_tax_rate": 0, "failed": 0}
+	counts = {
+		"pushed": 0,
+		"skipped_not_pushed": 0,
+		"skipped_no_price": 0,
+		"skipped_no_tax_rate": 0,
+		"failed": 0,
+	}
 	if not storefronts:
 		return counts
 
@@ -142,7 +149,9 @@ def _get_item_tax_rate(item_code: str) -> float | None:
 	if not templates:
 		return None
 
-	rates = frappe.get_all("Item Tax Template Detail", filters={"parent": templates[0]}, pluck="tax_rate", limit=1)
+	rates = frappe.get_all(
+		"Item Tax Template Detail", filters={"parent": templates[0]}, pluck="tax_rate", limit=1
+	)
 	if not rates:
 		return None
 	return rates[0]

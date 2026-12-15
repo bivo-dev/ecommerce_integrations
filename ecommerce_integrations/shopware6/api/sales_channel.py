@@ -1,7 +1,8 @@
 """Read-only Sales Channel lookups against the Shopware 6 Admin API."""
 
-import frappe
 import requests
+
+import frappe
 
 from ecommerce_integrations.shopware6.api.auth import (
 	REQUEST_TIMEOUT,

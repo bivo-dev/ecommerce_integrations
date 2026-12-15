@@ -45,9 +45,9 @@ class ShopwareStorefront(Document):
 			)
 		elif len(matching_channel_ids) > 1:
 			frappe.msgprint(
-				_("Multiple Sales Channels match this storefront's domains, please set the ID manually: {0}").format(
-					", ".join(matching_channel_ids)
-				),
+				_(
+					"Multiple Sales Channels match this storefront's domains, please set the ID manually: {0}"
+				).format(", ".join(matching_channel_ids)),
 				title=_("Ambiguous Match"),
 				indicator="orange",
 			)
@@ -88,9 +88,9 @@ class ShopwareStorefront(Document):
 		price_list_currency = frappe.db.get_value("Price List", self.price_list, "currency")
 		if price_list_currency and price_list_currency != self.currency:
 			frappe.throw(
-				_("Price List {0} uses currency {1}, which does not match this storefront's currency {2}.").format(
-					self.price_list, price_list_currency, self.currency
-				)
+				_(
+					"Price List {0} uses currency {1}, which does not match this storefront's currency {2}."
+				).format(self.price_list, price_list_currency, self.currency)
 			)
 
 	def _validate_warehouse_company(self) -> None:
@@ -99,20 +99,22 @@ class ShopwareStorefront(Document):
 		warehouse_company = frappe.db.get_value("Warehouse", self.warehouse, "company")
 		if warehouse_company and warehouse_company != self.company:
 			frappe.throw(
-				_("Warehouse {0} belongs to company {1}, which does not match this storefront's company {2}.").format(
-					self.warehouse, warehouse_company, self.company
-				)
+				_(
+					"Warehouse {0} belongs to company {1}, which does not match this storefront's company {2}."
+				).format(self.warehouse, warehouse_company, self.company)
 			)
 
 	def _validate_eu_b2b_tax_template_company(self) -> None:
 		if not self.eu_b2b_tax_template:
 			return
-		template_company = frappe.db.get_value("Sales Taxes and Charges Template", self.eu_b2b_tax_template, "company")
+		template_company = frappe.db.get_value(
+			"Sales Taxes and Charges Template", self.eu_b2b_tax_template, "company"
+		)
 		if template_company and template_company != self.company:
 			frappe.throw(
-				_("EU B2B Tax Template {0} belongs to company {1}, which does not match this storefront's company {2}.").format(
-					self.eu_b2b_tax_template, template_company, self.company
-				)
+				_(
+					"EU B2B Tax Template {0} belongs to company {1}, which does not match this storefront's company {2}."
+				).format(self.eu_b2b_tax_template, template_company, self.company)
 			)
 
 

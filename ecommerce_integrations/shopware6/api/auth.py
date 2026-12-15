@@ -1,7 +1,8 @@
 """OAuth2 client-credentials authentication against the Shopware 6 Admin API."""
 
-import frappe
 import requests
+
+import frappe
 
 CACHE_KEY_PREFIX = "shopware6_access_token"
 TOKEN_ENDPOINT = "/api/oauth/token"

@@ -1,7 +1,8 @@
 """Push Item stock levels to Shopware."""
 
-import frappe
 import requests
+
+import frappe
 from frappe.utils import flt, now_datetime
 
 from ecommerce_integrations.shopware6.api.auth import REQUEST_TIMEOUT, build_url, get_access_token
