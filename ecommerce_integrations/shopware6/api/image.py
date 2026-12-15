@@ -143,6 +143,9 @@ def push_images(shopware_account: str) -> dict:
 			counts["skipped_no_image"] += 1
 			continue
 
+		# MD5 is only a change fingerprint for the image list (skip the push when nothing
+		# changed), never used for security. The stored value must stay stable across runs.
+		# nosemgrep: python.lang.security.insecure-hash-algorithms-md5.insecure-hash-algorithm-md5
 		combined_hash = hashlib.md5(
 			"|".join(img["content_hash"] or img["external_url"] or img["file_doc"] for img in images).encode()
 		).hexdigest()
