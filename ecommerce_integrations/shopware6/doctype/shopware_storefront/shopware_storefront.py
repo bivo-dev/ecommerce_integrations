@@ -11,7 +11,7 @@ from ecommerce_integrations.shopware6.api.sales_channel import list_sales_channe
 
 class ShopwareStorefront(Document):
 	def validate(self) -> None:
-		self._validate_unique_country_per_account()
+		self._validate_unique_sales_channel_per_account()
 		self._validate_unique_domain_languages()
 		self._validate_price_list_currency()
 		self._validate_warehouse_company()
@@ -59,19 +59,24 @@ class ShopwareStorefront(Document):
 				indicator="green",
 			)
 
-	def _validate_unique_country_per_account(self) -> None:
-		duplicate = frappe.db.exists(
+	def _validate_unique_sales_channel_per_account(self) -> None:
+		"""Orders find their storefront by Sales Channel ID, so two active storefronts
+		of one account must not share it. They may share a country."""
+		if not (self.is_active and self.sales_channel_id):
+			return
+		duplicate = frappe.db.get_value(
 			"Shopware Storefront",
 			{
 				"shopware_account": self.shopware_account,
-				"country": self.country,
+				"sales_channel_id": self.sales_channel_id,
+				"is_active": 1,
 				"name": ["!=", self.name],
 			},
 		)
 		if duplicate:
 			frappe.throw(
-				_("Shopware Account {0} already has a storefront for country {1}.").format(
-					self.shopware_account, self.country
+				_("Active storefront {0} already uses Shopware Sales Channel {1}.").format(
+					duplicate, self.sales_channel_id
 				)
 			)
 
